@@ -11,3 +11,4 @@ settings.json
 
 # Temp files written by the app
 *.tmp
+.pytest_cache/

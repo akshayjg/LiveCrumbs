@@ -47,7 +47,9 @@ def hype(msgs, duration, lag_s=8.0, bin_s=10.0, hype_words=(), window_bins=30):
     counts = [0.0] * n
     words = [w.lower() for w in hype_words]
     for t, text in msgs:
-        i = int(max(0.0, t - lag_s) // bin_s)
+        if t < lag_s:                  # can't be a reaction to anything in the stream (and would pile into bin 0)
+            continue
+        i = int((t - lag_s) // bin_s)
         if i < n:
             low = text.lower()
             counts[i] += 1.0 + 0.5 * sum(1 for w in words if w and w in low)

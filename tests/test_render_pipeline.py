@@ -1,0 +1,86 @@
+"""Slower tests that run ffmpeg (about a minute in total). Skipped when ffmpeg is not installed."""
+import json
+import subprocess
+
+import pytest
+
+from conftest import ffmpeg, make_transcript, needs_ffmpeg, probe_streams
+from cf import asr, captions, langs, pipeline, render, source
+
+pytestmark = needs_ffmpeg
+
+
+def _brightness(video, t, cwd):
+    """Mean brightness (0-255) of the frame at time t, by scaling it to one grey pixel."""
+    out = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-ss", f"{t}", "-i", str(video),
+                          "-frames:v", "1", "-vf", "scale=1:1", "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+                         capture_output=True, check=True, cwd=cwd).stdout
+    return out[0]
+
+
+def test_cut_is_frame_accurate(tmp_path):
+    """Source is black for 10 s then white. A clip from 7.3 s (not a keyframe) must turn white at 2.7 s."""
+    src = tmp_path / "bw.mp4"
+    ffmpeg("-f", "lavfi", "-i", "color=black:s=320x240:r=25:d=10", "-f", "lavfi", "-i", "color=white:s=320x240:r=25:d=10",
+           "-filter_complex", "[0][1]concat=n=2:v=1:a=0", "-c:v", "libx264", "-preset", "ultrafast", "-g", "250",
+           str(src))
+    job = tmp_path / "job"
+    job.mkdir()
+    render.ensure_font(job, langs.font_file(langs.get("ml")))
+    (job / "c.ass").write_text(captions.build_ass([], 5, "Noto Sans Malayalam"), encoding="utf-8")
+    mp4, jpg = render.render_clip(src, 0.0, 7.3, 12.3, job, "c", layout="crop", threads=2)
+    assert jpg.exists()
+    info = probe_streams(mp4)
+    v = next(s for s in info["streams"] if s["codec_type"] == "video")
+    assert (v["width"], v["height"]) == (1080, 1920)
+    assert float(info["format"]["duration"]) == pytest.approx(5.0, abs=0.1)
+    assert _brightness(mp4, 2.5, job) < 60
+    assert _brightness(mp4, 2.9, job) > 180
+
+
+def test_pipeline_end_to_end_with_cancel_and_resume(stream, settings):
+    lang = langs.get("ml")
+    info = source.probe(str(stream), settings)
+    vdir = pipeline.storage(settings) / "videos" / info["id"]
+    vdir.mkdir(parents=True)
+    tr = make_transcript(60)
+    (asr.transcript_path(vdir, "ml", "test")).write_text(json.dumps(tr, ensure_ascii=False), encoding="utf-8")
+    job = {"id": 1, "created": 0, "url": str(stream), "lang": "ml", "options": {}}
+
+    # 1) cancel right after the clips are picked
+    seen = []
+    def report(stage, frac, msg, **kw):
+        seen.append(stage)
+    with pytest.raises(InterruptedError):
+        pipeline.run(job, settings, report, lambda: "pick" in seen)
+    jdir = pipeline.storage(settings) / "jobs" / "0001_0"
+    assert (jdir / "picks.json").exists() and not list(jdir.glob("clip_*.mp4"))
+    assert (vdir / "audio.16k.wav").exists()
+
+    # 2) resume: finishes and renders
+    seen.clear()
+    clips = pipeline.run(job, settings, report, lambda: False)
+    assert seen[-1] == "done" and len(clips) == 2
+    hype = json.loads(next(vdir.glob("hype.lag*.json")).read_text(encoding="utf-8"))
+    assert hype["messages"] == 35 and hype["peaks"]
+    assert any(c["start"] <= 35 <= c["end"] for c in clips), "a clip should cover the chat burst"
+    assert max(c["hype"] for c in clips) >= 2
+    a, b = clips
+    assert a["end"] <= b["start"] + 1.0                         # no repeated content
+    for c in clips:
+        assert 15 * 0.75 <= c["end"] - c["start"] <= 25
+        mp4 = jdir / f"{c['id']}.mp4"
+        info2 = probe_streams(mp4)
+        kinds = {s["codec_type"] for s in info2["streams"]}
+        v = next(s for s in info2["streams"] if s["codec_type"] == "video")
+        assert kinds == {"video", "audio"} and (v["width"], v["height"]) == (1080, 1920)
+        assert float(info2["format"]["duration"]) == pytest.approx(c["end"] - c["start"], abs=0.15)
+        ass = (jdir / f"{c['id']}.ass").read_text(encoding="utf-8")
+        first_word = captions.clip_words(tr, c["start"], c["end"])[0][0]
+        assert first_word in ass and "Style: Cap,Noto Sans Malayalam" in ass
+    assert len(pipeline.job_clips(jdir)) == 2
+
+    # 3) running again redoes nothing
+    mtimes = {p.name: p.stat().st_mtime_ns for p in jdir.glob("clip_*.mp4")}
+    pipeline.run(job, settings, report, lambda: False)
+    assert {p.name: p.stat().st_mtime_ns for p in jdir.glob("clip_*.mp4")} == mtimes

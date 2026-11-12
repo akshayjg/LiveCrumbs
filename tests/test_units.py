@@ -1,0 +1,260 @@
+"""Fast tests: no ffmpeg, no network, no models."""
+import json
+import unicodedata
+import wave
+
+import numpy as np
+import pytest
+
+from conftest import chat_line, make_transcript
+from cf import asr, captions, chat, langs, picker, source
+
+
+# --- source: the "finished live streams only" gate ------------------------------------------------------
+@pytest.mark.parametrize("status,ok", [("was_live", True), ("local", True), ("is_live", False),
+                                       ("is_upcoming", False), ("post_live", False), ("not_live", False),
+                                       (None, False)])
+def test_gate(status, ok):
+    msg = source.gate_check({"live_status": status})
+    assert (msg is None) == ok
+    if not ok:
+        assert msg  # every rejection explains itself
+
+
+def test_local_files_off_by_default(tmp_path):
+    f = tmp_path / "v.mp4"
+    f.write_bytes(b"x")
+    with pytest.raises(source.GateError):
+        source.probe(str(f), {"allow_local_files": False})
+
+
+def test_is_local():
+    assert not source.is_local("https://www.youtube.com/watch?v=abc")
+    assert source.is_local(r"D:\videos\a.mp4")
+
+
+# --- chat: replay parsing and hype curve ----------------------------------------------------------------
+def test_chat_parse_and_hype(tmp_path):
+    lines = [chat_line(t * 1000, "hi") for t in range(0, 300, 5)]
+    lines += [chat_line(150000 + k * 200, "😂 lol") for k in range(30)]
+    lines.append("not json")                                    # junk lines are skipped
+    f = tmp_path / "c.live_chat.json"
+    f.write_text("\n".join(lines), encoding="utf-8")
+    msgs = chat.parse(f)
+    assert len(msgs) == 60 + 30
+    h = chat.hype(msgs, 300, lag_s=8, hype_words=["lol"])
+    assert h["peaks"], "the burst should be a peak"
+    top = h["peaks"][0]["t"]
+    assert 140 <= top <= 150                                    # 150 s burst minus 8 s reaction lag
+    assert chat.score_at(h, 140, 160) >= 2
+    assert chat.score_at(h, 0, 60) < 2
+    assert chat.score_at({}, 0, 10) == 0.0
+
+
+def test_chat_emoji_runs(tmp_path):
+    obj = {"replayChatItemAction": {"videoOffsetTimeMsec": "1000", "actions": [{"addChatItemAction": {"item": {
+        "liveChatTextMessageRenderer": {"message": {"runs": [
+            {"text": "wow "}, {"emoji": {"emojiId": "😂"}},
+            {"emoji": {"emojiId": "UCxyz/very-long-custom-id", "shortcuts": [":yt:"]}}]}}}}}]}}
+    f = tmp_path / "c.json"
+    f.write_text(json.dumps(obj), encoding="utf-8")
+    assert chat.parse(f) == [(1.0, "wow 😂:yt:")]
+
+
+# --- picker: validation of whatever the LLM / heuristic returns ------------------------------------------
+TR = make_transcript(300, seg_s=5)
+
+
+def test_snap_rules():
+    raw = {"clips": [
+        {"start": 11, "end": 39, "title": "a", "reason": "r", "score": 90},     # snaps to 10-40
+        {"start": 20, "end": 50, "title": "overlap", "reason": "r", "score": 80},  # overlaps the first: dropped
+        {"start": 100, "end": 300, "title": "too long", "reason": "r", "score": 70},  # trimmed to <= max
+        {"start": 290, "end": 300, "title": "too short at end", "reason": "r", "score": 60},
+        {"start": "bad", "end": 5},                                              # malformed: skipped
+    ]}
+    out = picker.snap(raw, TR, n=10, min_s=20, max_s=60)
+    assert [c["title"] for c in out] == ["a", "too long"]
+    assert (out[0]["start"], out[0]["end"]) == (10.0, 40.0)
+    assert out[1]["end"] - out[1]["start"] <= 60
+    assert [c["id"] for c in out] == ["clip_01", "clip_02"]
+
+
+def test_snap_respects_count_and_sorts():
+    raw = {"clips": [{"start": s, "end": s + 30, "title": str(s), "reason": "", "score": 1} for s in (200, 0, 100)]}
+    out = picker.snap(raw, TR, n=2, min_s=20, max_s=60)
+    assert [c["title"] for c in out] == ["0", "200"]           # first two by LLM rank, then sorted by time
+
+
+def test_offline_picker_prefers_hype():
+    h = {"bin_s": 10, "scores": [1.0] * 31, "peaks": []}
+    h["scores"][20] = 6.0                                       # 200-210 s
+    clips = picker.pick(TR, h, langs.get("ml"), {"llm": "offline", "clip_min_s": 20, "clip_max_s": 40}, None, n=1)
+    assert len(clips) == 1 and clips[0]["picker"] == "offline"
+    assert clips[0]["start"] <= 200 <= clips[0]["end"]
+
+
+def test_build_prompt_has_marks_and_peaks():
+    p = picker.build_prompt(TR, {"peaks": [{"t": 200, "score": 4.0}]}, langs.get("ml"), 3, 20, 60, "skip intro")
+    assert "[0-5]" in p and "3:20 (x4.0)" in p and "skip intro" in p and "`title`" in p
+
+
+class _Resp:
+    def __init__(self, text):
+        self.text = text
+
+
+def _fake_client(replies, calls):
+    class Models:
+        def generate_content(self, model, contents, config):
+            calls.append(model)
+            r = replies.pop(0)
+            if isinstance(r, Exception):
+                raise r
+            return _Resp(r)
+
+    class Client:
+        def __init__(self, api_key=None):
+            self.models = Models()
+    return Client
+
+
+def test_gemini_retries_then_caches(monkeypatch, tmp_path):
+    from google import genai
+    from google.genai import errors
+    calls, sleeps = [], []
+    good = json.dumps({"clips": [{"start": 0, "end": 30, "title": "t", "reason": "r", "score": 50}]})
+    replies = [errors.APIError(429, {"error": {"message": "slow down"}}), _Resp(None).text, good]
+    monkeypatch.setattr(genai, "Client", _fake_client(replies, calls))
+    monkeypatch.setattr(picker.time, "sleep", sleeps.append)
+    monkeypatch.setenv("GOOGLE_API_KEY", "test-not-a-key")
+    data = picker._gemini("prompt", "m", tmp_path)
+    assert data["clips"][0]["title"] == "t"
+    assert len(calls) == 3 and sleeps == [10]                   # one back-off, the empty reply retried at once
+    assert picker._gemini("prompt", "m", tmp_path) == data      # second call: from cache
+    assert len(calls) == 3
+
+
+def test_gemini_gives_up_on_garbage(monkeypatch, tmp_path):
+    from google import genai
+    calls = []
+    monkeypatch.setattr(genai, "Client", _fake_client(["[]", "", "not json", "[1]"], calls))
+    monkeypatch.setenv("GOOGLE_API_KEY", "test-not-a-key")
+    with pytest.raises((RuntimeError, ValueError)):
+        picker._gemini("prompt2", "m", tmp_path)
+    assert not list(tmp_path.glob("llm_*.json"))                # failures are not cached
+
+
+def test_gemini_mode_without_key(monkeypatch):
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    with pytest.raises(RuntimeError, match="GOOGLE_API_KEY"):
+        picker.pick(TR, {}, langs.get("ml"), {"llm": "gemini", "gemini_model": "m"}, None)
+
+
+# --- captions ---------------------------------------------------------------------------------------------
+def test_ass_time_and_escape():
+    assert captions.ass_time(3725.456) == "1:02:05.46"
+    assert captions.ass_time(-1) == "0:00:00.00"
+    assert captions.esc("a{\\b}c\nd") == "a(⧵b)c d"             # no ASS override injection from transcripts
+
+
+def test_group_lines_limits():
+    words = [(f"w{i:02d}", i * 0.3, i * 0.3 + 0.25) for i in range(20)]
+    lines = captions.group_lines(words, max_chars=12)
+    assert all(len(" ".join(w[0] for w in ln)) <= 12 for ln in lines)
+    assert sum(len(ln) for ln in lines) == 20
+    gap = captions.group_lines([("a", 0, 0.2), ("b", 2.0, 2.2)])
+    assert len(gap) == 2                                        # a pause starts a new line
+
+
+def test_clip_words_relative_and_fallback():
+    w = captions.clip_words(TR, 10, 20)
+    assert w[0][1] == 0.0 and all(0 <= s < e <= 10 for _, s, e in w)
+    no_words = {"segments": [{"start": 0, "end": 4, "text": "ab cd", "words": []}]}
+    fw = captions.clip_words(no_words, 0, 4)
+    assert [x[0] for x in fw] == ["ab", "cd"] and fw[-1][2] == pytest.approx(4)
+
+
+def test_build_ass():
+    ass = captions.build_ass(captions.clip_words(TR, 0, 10), 10, "Noto Sans Malayalam", title="ഹലോ {x}")
+    assert "PlayResX: 1080" in ass and "PlayResY: 1920" in ass
+    assert "Style: Cap,Noto Sans Malayalam,76" in ass
+    assert "Title,,0,0,0,,ഹലോ (x)" in ass
+    assert ass.count("Dialogue: 0,") >= 2
+
+
+# --- langs ------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("code", ["ml", "hi", "ta"])
+def test_language_config(code):
+    lang = langs.get(code)
+    assert lang["app"]["asr_model"] and lang["whisper_code"]
+    assert langs.font_file(lang).exists()
+    assert any(c == code for _, c in langs.choices())
+
+
+def test_unknown_language():
+    with pytest.raises(ValueError):
+        langs.get("xx")
+
+
+def test_normalize_nfc():
+    decomposed = unicodedata.normalize("NFD", "കൊ")             # o-sign written as two parts
+    assert langs.normalize(decomposed, langs.get("ml")) == unicodedata.normalize("NFC", "കൊ")
+
+
+# --- asr helpers (the model itself is not loaded here) ----------------------------------------------------
+def test_quiet_cut_finds_the_pause(tmp_path):
+    rng = np.random.default_rng(0)
+    a = (rng.standard_normal(asr.SR * 20) * 8000).astype(np.int16)
+    a[int(6.0 * asr.SR):int(6.6 * asr.SR)] = 0                 # the only quiet spot before t=10
+    wav = tmp_path / "a.wav"
+    with wave.open(str(wav), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(asr.SR)
+        wf.writeframes(a.tobytes())
+    with wave.open(str(wav), "rb") as wf:
+        cut = asr._quiet_cut(wf, 10.0, 20.0)
+        assert 6.0 <= cut <= 6.6
+        assert asr._quiet_cut(wf, 25.0, 20.0) == 20.0           # past the end: cut at the end
+
+
+def test_transcript_path_and_fmt(tmp_path):
+    p = asr.transcript_path(tmp_path, "ml", "smcproject/vegam-whisper-medium-ml-int8")
+    assert p.name == "transcript.ml.smcproject_vegam-whisper-medium-ml-int8.json"
+    assert asr.fmt(75) == "1:15" and asr.fmt(3725) == "1:02:05" and asr.fmt(None) == "0:00"
+
+
+def test_transcribe_returns_existing_without_loading_model(tmp_path):
+    p = tmp_path / "t.json"
+    p.write_text(json.dumps(TR), encoding="utf-8")
+    assert asr.transcribe(tmp_path / "missing.wav", langs.get("ml"), {}, p) == TR
+
+
+# --- job queue -------------------------------------------------------------------------------------------
+def test_worker_maps_errors_to_statuses(tmp_path, monkeypatch):
+    from cf import jobs
+    store = jobs.Store(tmp_path / "app.db")
+    w = jobs.Worker(store)
+    outcomes = {"gate": source.GateError("not a stream"), "boom": RuntimeError("bad"), "stop": InterruptedError()}
+
+    def fake_run(job, settings, report, should_stop):
+        report("check", 0.5, "working")
+        raise outcomes[job["url"]]
+    monkeypatch.setattr(jobs.pipeline, "run", fake_run)
+    ids = {k: store.add(k, "ml") for k in outcomes}
+    for _ in outcomes:
+        w.process(store.claim_next())
+    assert store.get(ids["gate"])["status"] == "rejected"
+    assert store.get(ids["boom"])["status"] == "error" and "bad" in store.get(ids["boom"])["message"]
+    assert store.get(ids["stop"])["status"] == "cancelled"
+
+
+def test_restart_requeues_running_jobs(tmp_path):
+    from cf import jobs
+    s = jobs.Store(tmp_path / "app.db")
+    jid = s.add("u", "ml")
+    assert s.claim_next()["id"] == jid and s.get(jid)["status"] == "running"
+    s2 = jobs.Store(tmp_path / "app.db")                        # app restarted mid-job
+    assert s2.get(jid)["status"] == "queued"

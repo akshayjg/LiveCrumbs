@@ -2,6 +2,16 @@
 
 Paste a **finished YouTube live stream** link → get captioned 9:16 clips. Malayalam first; Hindi and Tamil pre-configured.
 
+## Setup (once)
+Needs Windows, **Python 3.11** and **ffmpeg with libass** (the gyan.dev build has it):
+```
+winget install Python.Python.3.11
+winget install Gyan.FFmpeg
+setup.bat
+```
+`setup.bat` creates `.venv`, installs `requirements.txt` and checks that ffmpeg can burn in captions. It is safe to run again.
+Leave 15-20 GB free on the storage drive: a 1 h stream needs about 115 MB of audio, plus the speech model and the clips.
+
 ## Run
 Double-click `run.bat` (or `.venv\Scripts\python app.py`). It opens http://127.0.0.1:7860, which is reachable only from this computer.
 
@@ -32,7 +42,29 @@ Each stage saves a file. **Retry / resume** after a crash or cancel skips finish
 
 Languages live in `config/languages.yaml`, using the indic-video-toolkit schema plus an `app:` block. Skill scripts can target it with `--config config/languages.yaml`.
 
+## Tests
+```
+.venv\Scripts\python -m pip install -r requirements-dev.txt
+.venv\Scripts\python -m pytest tests
+```
+The tests take about 30 s and need no network and no speech model. Test videos are generated with ffmpeg, and a pre-written Malayalam transcript stands in for Whisper.
+- `tests/test_units.py`:
+  - live-stream gate
+  - chat replay parsing and hype
+  - clip validation
+  - Gemini retry and cache (fake client)
+  - captions
+  - language config
+  - quiet-point chunking
+  - job queue
+- `tests/test_render_pipeline.py`:
+  - frame-accurate cuts
+  - a full pipeline run that is cancelled, resumed and re-run
+
+These tests do **not** cover YouTube downloads, real Gemini calls, or Malayalam transcription accuracy. Those need a real stream.
+
 ## Licences
-- Fonts: Noto, OFL.
+- Code: MIT ([LICENSE](LICENSE)).
+- Fonts: Noto, OFL 1.1 ([assets/fonts/OFL.txt](assets/fonts/OFL.txt)).
 - Speech models: see `languages.yaml`.
 - No SupoClip (AGPL) code is used.
