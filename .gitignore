@@ -1,0 +1,13 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Runtime data: models (~800 MB), audio, clips, job database
+data/
+
+# Local settings (storage path etc.)
+settings.json
+
+# Temp files written by the app
+*.tmp

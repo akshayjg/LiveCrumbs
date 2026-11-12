@@ -1,0 +1,162 @@
+{
+  "phase": "Slice 1 of 6: link → captioned clips",
+  "now": "Waiting for you: GPU speed-up decision",
+  "eta": "Per stream on CPU: ~3 h of processing per 1 h of stream (measured). Slice 1 done apart from real-stream tests.",
+  "updated": "2026-11-12 17:10",
+  "features": [
+    {
+      "group": "Core (slice 1)",
+      "name": "Finished-live link gate",
+      "status": "real",
+      "note": "real YouTube: normal upload + bad link rejected"
+    },
+    {
+      "group": "Core (slice 1)",
+      "name": "Audio download",
+      "status": "real",
+      "note": "public YouTube video"
+    },
+    {
+      "group": "Core (slice 1)",
+      "name": "Section-only video download",
+      "status": "real",
+      "note": "offset accurate to 1 ms"
+    },
+    {
+      "group": "Core (slice 1)",
+      "name": "Chat replay download",
+      "status": "built",
+      "note": "needs a real finished stream"
+    },
+    {
+      "group": "Core (slice 1)",
+      "name": "Chat hype detector",
+      "status": "synthetic"
+    },
+    {
+      "group": "Core (slice 1)",
+      "name": "Transcription (tiny model)",
+      "status": "synthetic",
+      "note": "English TTS"
+    },
+    {
+      "group": "Core (slice 1)",
+      "name": "Malayalam speech model (785 MB)",
+      "status": "synthetic",
+      "note": "loads, word timings OK; 2.9x real time on CPU, 1.3 GB RAM; accuracy untested"
+    },
+    {
+      "group": "Core (slice 1)",
+      "name": "Offline clip picker",
+      "status": "synthetic"
+    },
+    {
+      "group": "Core (slice 1)",
+      "name": "Transcription checkpoints (resume mid-stream)",
+      "status": "synthetic"
+    },
+    {
+      "group": "Core (slice 1)",
+      "name": "Gemini clip picker",
+      "status": "synthetic",
+      "note": "fake client: retry, empty reply, cache OK; real call needs GOOGLE_API_KEY"
+    },
+    {
+      "group": "Core (slice 1)",
+      "name": "9:16 render + captions (ml/en)",
+      "status": "synthetic",
+      "note": "Malayalam shaping verified visually"
+    },
+    {
+      "group": "Core (slice 1)",
+      "name": "Queue, cancel, resume, history",
+      "status": "synthetic"
+    },
+    {
+      "group": "Core (slice 1)",
+      "name": "Gradio UI",
+      "status": "synthetic",
+      "note": "API-driven test; gallery click tested as a function, not in a browser"
+    },
+    {
+      "group": "Slice 2: review",
+      "name": "Clip review & caption edit",
+      "status": "todo"
+    },
+    {
+      "group": "Slice 2: review",
+      "name": "Silence & filler trim",
+      "status": "todo"
+    },
+    {
+      "group": "Slice 3: outputs",
+      "name": "Post text + hashtags",
+      "status": "todo"
+    },
+    {
+      "group": "Slice 3: outputs",
+      "name": "Thumbnail / cover maker",
+      "status": "todo"
+    },
+    {
+      "group": "Slice 3: outputs",
+      "name": "Formats & presets, SRT/VTT",
+      "status": "todo"
+    },
+    {
+      "group": "Slice 3: outputs",
+      "name": "Auto chapters & summary",
+      "status": "todo"
+    },
+    {
+      "group": "Slice 3: outputs",
+      "name": "Highlight recap video",
+      "status": "todo"
+    },
+    {
+      "group": "Slice 3: outputs",
+      "name": "Clip report export (CSV/Excel)",
+      "status": "todo"
+    },
+    {
+      "group": "Slice 4: captions",
+      "name": "Style presets, karaoke, brand kit",
+      "status": "todo"
+    },
+    {
+      "group": "Slice 4: captions",
+      "name": "Dual-language captions",
+      "status": "todo"
+    },
+    {
+      "group": "Slice 4: captions",
+      "name": "Romanised captions",
+      "status": "todo"
+    },
+    {
+      "group": "Slice 4: captions",
+      "name": "Keyword emphasis + emoji accents",
+      "status": "todo"
+    },
+    {
+      "group": "Slice 4: captions",
+      "name": "Profanity bleep/mask",
+      "status": "todo"
+    },
+    {
+      "group": "Slice 5: search",
+      "name": "Search inside a video (SigLIP2, 1.5 GB)",
+      "status": "todo"
+    },
+    {
+      "group": "Slice 5: search",
+      "name": "Visual re-rank (hybrid)",
+      "status": "todo"
+    },
+    {
+      "group": "Slice 6: languages",
+      "name": "Languages & quality tests tab",
+      "status": "todo"
+    }
+  ]
+}

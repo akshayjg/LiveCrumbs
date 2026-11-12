@@ -1,0 +1,255 @@
+# indic-video-toolkit language registry
+# -----------------------------------------------------------------------------
+# Single source of truth for every language-specific value. Scripts never
+# hard-code a language: they look up `languages.<code>` from this file.
+#
+# HONESTY RULES
+#   * `quality.*.status` and `quality.tier` start as "untested". Only
+#     scripts/eval_language.py (run on YOUR videos) may change them.
+#   * No accuracy number in this file comes from memory. Model ids, licenses,
+#     gating and file sizes were checked against the Hugging Face Hub API on
+#     2026-11-12 (`verified:` field). Anything else is marked [unverified].
+#   * A model existing and being licensed OK says NOTHING about how well it
+#     works on your audio. Measure it.
+#
+# Add a language:  python scripts/add_language.py --code te --name Telugu \
+#                    --script Telugu --unicode-range 0C00-0C7F --font "Noto Sans Telugu"
+# -----------------------------------------------------------------------------
+schema_version: 1
+
+defaults:
+  search:
+    # Multilingual SigLIP2 (WebLI multi-lang) per open_clip README. ~1.5 GB
+    # download (open_clip_model.safetensors) -> ask before first use.
+    model: ViT-B-16-SigLIP2
+    pretrained: webli
+    # Small English-centric model (~408 MB) used only to smoke-test the
+    # pipeline. Retrieval with non-English text is NOT expected to work.
+    smoke_test_model: RN50-quickgelu
+    smoke_test_pretrained: openai
+    frame_interval_s: 2.0
+    top_k: 5
+    dedupe_window_s: 4.0
+  hybrid:
+    transcript_weight: 0.6
+    visual_weight: 0.4
+  # How eval_language.py turns a MEASURED character error rate into a tier.
+  # These are your rules, not claims about any model. Edit to taste.
+  min_asr_samples_for_tier: 10   # fewer samples -> result stored as "provisional", tier unchanged
+  tier_rules:
+  - {tier: good, max_cer: 0.10}
+  - {tier: usable, max_cer: 0.25}
+  - {tier: rough, max_cer: 0.45}
+  - {tier: poor, max_cer: 1.0e9}
+
+languages:
+  ml:
+    name: Malayalam
+    native_name: "മലയാളം"
+    iso_639_1: ml
+    iso_639_3: mal
+    whisper_code: ml          # present in openai-whisper tokenizer.LANGUAGES (checked in source)
+    flores_code: mal_Mlym     # code used by IndicTrans2 / NLLB [unverified: confirm on model card]
+    script: Malayalam
+    unicode_ranges: ["0D00-0D7F"]
+    caption_font:
+      family: Noto Sans Malayalam
+      file_hint: "NotoSansMalayalam[wdth,wght].ttf"
+      source: https://github.com/google/fonts/tree/main/ofl/notosansmalayalam
+      license: OFL-1.1        # OFL.txt read from google/fonts on 2026-11-12
+    render_sample: "ക്ഷേത്രത്തിൽ സ്ത്രീകൾ പ്രാർത്ഥിക്കുന്നു — ന്റെ ക്ക ങ്ങ ഞ്ഞ ൻ ർ ൽ ൾ ൺ"
+    normalization:
+      unicode_form: NFC
+      # Legacy chillu (consonant + virama + ZWJ) -> atomic chillu (Unicode 5.1).
+      # ASR output and your reference text may use different encodings of the
+      # same visible letter; unify them before computing CER.
+      char_map:
+      - {from: "0D23 0D4D 200D", to: "0D7A"}
+      - {from: "0D28 0D4D 200D", to: "0D7B"}
+      - {from: "0D30 0D4D 200D", to: "0D7C"}
+      - {from: "0D32 0D4D 200D", to: "0D7D"}
+      - {from: "0D33 0D4D 200D", to: "0D7E"}
+      - {from: "0D15 0D4D 200D", to: "0D7F"}
+    asr_candidates:   # evaluate with eval_language.py --mode asr; order = what to try first
+    - {id: small, backend: openai-whisper, format: openai-whisper-name, license: MIT, download_mb: null, notes: "Baseline.Same\
+        loader SupoClip uses (WHISPER_MODEL_SIZE), so it drops straight in."}
+    - {id: smcproject/vegam-whisper-medium-ml-int8, backend: faster-whisper, format: ctranslate2, license: mit, gated: 
+        false, download_mb: 785, verified: 2026-11-12, notes: "Malayalam fine-tune by Swathanthra Malayalam Computing; CTranslate2
+        int8."}
+    - {id: vrclc/Whisper-small-Malayalam, backend: transformers, format: hf-transformers, license: apache-2.0, gated: 
+        false, download_mb: 967, verified: 2026-11-12, notes: "generation_config has alignment_heads + lang_to_id -> word
+        timestamps + forced language. Not loaded in testing."}
+    - {id: smcproject/Malwhisper-v1-small, backend: transformers, format: hf-transformers, license: mit, gated: false, 
+        download_mb: 967, verified: 2026-11-12, notes: "No generation_config.json on the Hub -> transcribe.py falls back to
+        segment timestamps [unverified: not loaded]."}
+    - {id: ai4bharat/indicconformer_stt_ml_hybrid_ctc_rnnt_large, backend: nemo, format: nemo, license: mit, gated: auto,
+      download_mb: 523, verified: 2026-11-12, notes: "Needs NVIDIA NeMo + free HF login; not wired into transcribe.py. Evaluate
+        on Colab if Whisper variants disappoint."}
+    translation_fallback:
+      default: agent   # Claude translates the query in-conversation -> --query-en. Free, no download.
+      local_candidates:
+      - {id: ai4bharat/indictrans2-indic-en-dist-200M, license: mit, gated: auto, download_mb: 914, verified: 2026-11-12,
+        notes: "Needs free HF login + IndicTransToolkit preprocessing [unverified]."}
+      - {id: facebook/nllb-200-distilled-600M, license: cc-by-nc-4.0, gated: false, download_mb: 2465, verified: 
+          2026-11-12, notes: "NON-COMMERCIAL licence. Avoid for monetised channels."}
+    romanized:
+      name: Manglish
+      notes: >-
+        Spellings are unstandardised (zh/l, th/t, double vowels). Romanised queries
+        hit the text encoder as Latin text; whether SigLIP2 links them to the
+        Malayalam meaning is unknown until search is evaluated. Transliterate
+        to Malayalam script (agent, or ai4bharat-transliteration on PyPI) or
+        translate to English.
+      transliteration_candidates:
+      - {id: ai4bharat-transliteration, kind: pypi, notes: "IndicXlit. PyPI 1.1.3 exists; licence [unverified]."}
+    clip_instructions: >-
+      Transcript is Malayalam, often code-mixed with English. Judge hooks by
+      meaning, not English keywords. Prefer self-contained moments a Malayali
+      viewer would share: punchlines, strong opinions, practical tips, emotional
+      peaks. Write hook_title in Malayalam script; keep English loanwords the
+      speaker used in Latin script. Do not translate or transliterate names.
+    quality:
+      tier: untested
+      asr: {status: untested}
+      search: {status: untested, best_query_form: null}
+      render: {status: untested}
+      history: []
+    app:
+      asr_model: smcproject/vegam-whisper-medium-ml-int8
+      asr_note: 785 MB Malayalam fine-tune (CTranslate2 int8)
+      hype_words: []
+      profanity: []
+      speed_measured: 'CPU int8, Ryzen 5 5500U: 2.85x real time at 4 threads, 2.88x at 8; peak RAM 1.3 GB (94 s synthetic
+        English audio forced to ml, 2026-11-12). Accuracy: untested.'
+
+  hi:
+    name: Hindi
+    native_name: "हिन्दी"
+    iso_639_1: hi
+    iso_639_3: hin
+    whisper_code: hi
+    flores_code: hin_Deva     # [unverified: confirm on model card]
+    script: Devanagari
+    unicode_ranges: ["0900-097F", "A8E0-A8FF"]
+    caption_font:
+      family: Noto Sans Devanagari
+      file_hint: "NotoSansDevanagari[wdth,wght].ttf"
+      source: https://github.com/google/fonts/tree/main/ofl/notosansdevanagari
+      license: OFL-1.1
+    render_sample: "क्षत्रिय श्रद्धा द्वार ह्रदय र्क प्र त्र ज्ञ — कि की कु कू क़ॉफ़ी"
+    normalization:
+      unicode_form: NFC   # NFC also decomposes precomposed nukta letters (U+0958..095F)
+      char_map: []
+    asr_candidates:
+    - {id: small, backend: openai-whisper, format: openai-whisper-name, license: MIT, download_mb: null, notes: "Baseline;
+        drops straight into SupoClip."}
+    - {id: vasista22/whisper-hindi-small, backend: transformers, format: hf-transformers, license: apache-2.0, gated: 
+        false, download_mb: 967, verified: 2026-11-12, notes: "generation_config lacks alignment_heads/lang_to_id -> segment
+        timestamps, model's default language [unverified: not loaded]."}
+    - {id: collabora/faster-whisper-small-hindi, backend: faster-whisper, format: ctranslate2, license: cc-by-4.0, gated: 
+        false, download_mb: 484, verified: 2026-11-12, notes: "CC-BY-4.0: attribution required."}
+    - {id: Oriserve/Whisper-Hindi2Hinglish-Swift, backend: transformers, format: hf-transformers, license: apache-2.0, 
+        gated: false, download_mb: 290, verified: 2026-11-12, notes: "Name suggests romanised Hinglish output [unverified];
+        only use if you WANT Latin-script captions."}
+    - {id: ai4bharat/indicconformer_stt_hi_hybrid_ctc_rnnt_large, backend: nemo, format: nemo, license: mit, gated: auto,
+      download_mb: 523, verified: 2026-11-12}
+    translation_fallback:
+      default: agent
+      local_candidates:
+      - {id: ai4bharat/indictrans2-indic-en-dist-200M, license: mit, gated: auto, download_mb: 914, verified: 2026-11-12}
+    romanized:
+      name: Hinglish
+      notes: >-
+        Very common in titles and comments. Romanised Hindi shares many tokens
+        with English, so measure romanised vs Devanagari vs English queries
+        before trusting any of them.
+      transliteration_candidates:
+      - {id: ai4bharat-transliteration, kind: pypi, notes: "licence [unverified]"}
+    clip_instructions: >-
+      Transcript is Hindi, often code-mixed with English (Hinglish). Judge hooks
+      by meaning. Prefer self-contained moments: punchlines, strong opinions,
+      practical tips, emotional peaks. Write hook_title in Devanagari; keep
+      English words the speaker used in Latin script. Do not translate names.
+    quality:
+      tier: untested
+      asr: {status: untested}
+      search: {status: untested, best_query_form: null}
+      render: {status: untested}
+      history: []
+    app:
+      asr_model: collabora/faster-whisper-small-hindi
+      asr_note: 484 MB Hindi fine-tune (CTranslate2), CC-BY-4.0
+      hype_words: []
+      profanity: []
+
+  ta:
+    name: Tamil
+    native_name: "தமிழ்"
+    iso_639_1: ta
+    iso_639_3: tam
+    whisper_code: ta
+    flores_code: tam_Taml     # [unverified: confirm on model card]
+    script: Tamil
+    unicode_ranges: ["0B80-0BFF"]
+    caption_font:
+      family: Noto Sans Tamil
+      file_hint: "NotoSansTamil[wdth,wght].ttf"
+      source: https://github.com/google/fonts/tree/main/ofl/notosanstamil
+      license: OFL-1.1
+    render_sample: "க்ஷேத்திரம் ஸ்ரீ கொ கோ கௌ டி டீ — நின்றான் பெண்ணின்"
+    normalization:
+      unicode_form: NFC
+      char_map: []
+    asr_candidates:
+    - {id: small, backend: openai-whisper, format: openai-whisper-name, license: MIT, download_mb: null, notes: "Baseline;
+        drops straight into SupoClip."}
+    - {id: vasista22/whisper-tamil-small, backend: transformers, format: hf-transformers, license: apache-2.0, gated: 
+        false, download_mb: 967, verified: 2026-11-12, notes: "generation_config lacks alignment_heads/lang_to_id -> segment
+        timestamps, model's default language [unverified: not loaded]."}
+    - {id: vasista22/whisper-tamil-medium, backend: transformers, format: hf-transformers, license: apache-2.0, gated: 
+        false, download_mb: 3056, verified: 2026-11-12, notes: "Large: use Colab/Kaggle GPU. Same config caveat as -small
+        [unverified: not checked]."}
+    - {id: ai4bharat/indicconformer_stt_ta_hybrid_ctc_rnnt_large, backend: nemo, format: nemo, license: mit, gated: auto,
+      download_mb: 523, verified: 2026-11-12}
+    translation_fallback:
+      default: agent
+      local_candidates:
+      - {id: ai4bharat/indictrans2-indic-en-dist-200M, license: mit, gated: auto, download_mb: 914, verified: 2026-11-12}
+    romanized:
+      name: Tanglish
+      notes: >-
+        Romanisation varies (zh/l, aa/a). Same advice as Manglish: transliterate
+        or translate, and measure which query form wins.
+      transliteration_candidates:
+      - {id: ai4bharat-transliteration, kind: pypi, notes: "licence [unverified]"}
+    clip_instructions: >-
+      Transcript is Tamil, often code-mixed with English (Tanglish). Judge hooks
+      by meaning. Prefer self-contained moments: punchlines, strong opinions,
+      practical tips, emotional peaks. Write hook_title in Tamil script; keep
+      English words the speaker used in Latin script. Do not translate names.
+    quality:
+      tier: untested
+      asr: {status: untested}
+      search: {status: untested, best_query_form: null}
+      render: {status: untested}
+      history: []
+    app:
+      asr_model: small
+      asr_note: multilingual Whisper small via faster-whisper (Systran/faster-whisper-small) [size unverified]
+      hype_words: []
+      profanity: []
+app_defaults:
+  hype_words:
+  - 😂
+  - 🤣
+  - 🔥
+  - ❤️
+  - lol
+  - lmao
+  - omg
+  - wow
+  - '!!!'
+  - gg
+  - clip
+  - clip it
+  - w

@@ -1,0 +1,140 @@
+"""Input sources. YouTube: only finished live streams (live_status == was_live).
+A local file is accepted only when settings.allow_local_files is on (testing aid)."""
+import hashlib
+import json
+import re
+import subprocess
+from pathlib import Path
+
+GATE_MESSAGES = {
+    "is_live": "This stream is still live. Come back after it ends.",
+    "is_upcoming": "This stream hasn't started yet.",
+    "post_live": "The stream just ended and YouTube is still processing it. Try again in a while.",
+    "not_live": "This is a normal upload, not a live stream. Only finished live streams are supported.",
+    None: "YouTube didn't say whether this was a live stream, so it was rejected.",
+}
+
+
+class GateError(Exception):
+    pass
+
+
+def is_local(src):
+    return bool(src) and not re.match(r"^https?://", src.strip(), re.I)
+
+
+def probe(src, settings):
+    """Return a small info dict; raise GateError if the source is not allowed."""
+    src = src.strip()
+    if is_local(src):
+        if not settings.get("allow_local_files"):
+            raise GateError("Paste a YouTube link (local files are off; enable them in Settings for testing).")
+        p = Path(src)
+        if not p.is_file():
+            raise GateError(f"File not found: {src}")
+        return {"id": "local_" + hashlib.sha1(str(p.resolve()).encode()).hexdigest()[:10], "title": p.stem,
+                "duration": ffprobe_duration(p), "live_status": "local", "local_path": str(p.resolve()),
+                "webpage_url": str(p.resolve())}
+    import yt_dlp
+    opts = {"quiet": True, "no_warnings": True, "skip_download": True, "noplaylist": True}
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(src, download=False)
+    except yt_dlp.utils.DownloadError as e:
+        raise GateError("Couldn't open this link: " + str(e).replace("ERROR: ", "")[:300])
+    if info.get("_type") == "playlist":
+        raise GateError("That's a playlist or channel link. Paste a single stream's link.")
+    status = info.get("live_status")
+    msg = gate_check({"live_status": status}) if status != "local" else GATE_MESSAGES[None]
+    if msg:
+        raise GateError(msg)
+    subs = info.get("subtitles") or {}
+    return {"id": info["id"], "title": info.get("title") or info["id"], "duration": info.get("duration"),
+            "live_status": status, "webpage_url": info.get("webpage_url") or src,
+            "channel": info.get("channel"), "has_chat_replay": "live_chat" in subs,
+            "chapters": info.get("chapters") or []}
+
+
+def gate_check(info):
+    """Pure check used by probe() and tests."""
+    status = info.get("live_status")
+    if status in ("was_live", "local"):
+        return None
+    return GATE_MESSAGES.get(status, GATE_MESSAGES[None])
+
+
+def ffprobe_duration(path):
+    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "json", str(path)],
+                         capture_output=True, text=True, check=True).stdout
+    return float(json.loads(out)["format"]["duration"])
+
+
+def extract_wav(src, wav_path, threads=4):
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-threads", str(threads), "-i", str(src),
+                    "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(wav_path)], check=True)
+
+
+def download_audio(info, vdir, threads=4, hook=None):
+    """-> 16 kHz mono wav in vdir."""
+    wav = vdir / "audio.16k.wav"
+    if wav.exists():
+        return wav
+    if info.get("local_path"):
+        extract_wav(info["local_path"], wav, threads)
+        return wav
+    import yt_dlp
+    opts = {"quiet": True, "no_warnings": True, "noprogress": True, "format": "bestaudio/best",
+            "outtmpl": str(vdir / "audio_src.%(ext)s"), "progress_hooks": [hook] if hook else []}
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        ydl.download([info["webpage_url"]])
+    srcs = [p for p in vdir.glob("audio_src.*") if p.suffix not in (".part", ".ytdl")]
+    if not srcs:
+        raise RuntimeError("audio download produced no file")
+    extract_wav(srcs[0], wav, threads)
+    srcs[0].unlink()
+    return wav
+
+
+def download_chat(info, vdir):
+    """Chat replay as yt-dlp's live_chat JSON-lines file, or None if the stream has none."""
+    out = vdir / "chat.live_chat.json"
+    if out.exists():
+        return out
+    if info.get("local_path"):
+        side = Path(info["local_path"]).with_suffix(".live_chat.json")  # test fixture convention
+        return side if side.exists() else None
+    if not info.get("has_chat_replay"):
+        return None
+    import yt_dlp
+    opts = {"quiet": True, "no_warnings": True, "skip_download": True, "writesubtitles": True,
+            "subtitleslangs": ["live_chat"], "outtmpl": str(vdir / "chat")}
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        ydl.download([info["webpage_url"]])
+    return out if out.exists() else None
+
+
+def fetch_section(info, vdir, start, end, settings):
+    """Video for [start, end] (+padding). Returns (file, offset) where offset = source time at file t=0."""
+    if info.get("local_path"):
+        return Path(info["local_path"]), 0.0
+    pad = float(settings.get("section_pad_s", 4))
+    s, e = max(0.0, start - pad), end + pad
+    sec_dir = vdir / "sections"
+    sec_dir.mkdir(exist_ok=True)
+    stem = f"sec_{int(s * 1000)}_{int(e * 1000)}"
+    done = [p for p in sec_dir.glob(stem + ".*") if p.suffix in (".mp4", ".mkv", ".webm")]
+    if done:
+        return done[0], s
+    import yt_dlp
+    from yt_dlp.utils import download_range_func
+    h = int(settings.get("video_max_height", 720))
+    opts = {"quiet": True, "no_warnings": True, "noprogress": True,
+            "format": f"bv*[height<={h}]+ba/b[height<={h}]/b", "merge_output_format": "mp4",
+            "download_ranges": download_range_func(None, [(s, e)]), "force_keyframes_at_cuts": True,
+            "outtmpl": str(sec_dir / (stem + ".%(ext)s"))}
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        ydl.download([info["webpage_url"]])
+    done = [p for p in sec_dir.glob(stem + ".*") if p.suffix in (".mp4", ".mkv", ".webm")]
+    if not done:
+        raise RuntimeError(f"section download {s:.0f}-{e:.0f}s produced no file")
+    return done[0], s

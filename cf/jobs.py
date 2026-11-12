@@ -1,0 +1,113 @@
+"""SQLite job table + one background worker (one job at a time keeps the laptop usable)."""
+import json
+import sqlite3
+import threading
+import time
+import traceback
+
+from . import pipeline, settings as cfg
+from .source import GateError
+
+COLS = ["id", "url", "lang", "title", "status", "stage", "progress", "message", "options", "video_dir", "job_dir",
+        "created", "updated"]
+
+
+class Store:
+    def __init__(self, path):
+        self.path = str(path)
+        self.lock = threading.Lock()
+        with self._conn() as c:
+            c.execute("""CREATE TABLE IF NOT EXISTS jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT, lang TEXT,
+                title TEXT, status TEXT, stage TEXT, progress REAL, message TEXT, options TEXT, video_dir TEXT,
+                job_dir TEXT, created REAL, updated REAL)""")
+            # jobs interrupted by a crash/restart resume from their last finished stage
+            c.execute("UPDATE jobs SET status='queued', message='resuming after restart' WHERE status='running'")
+
+    def _conn(self):
+        return sqlite3.connect(self.path, timeout=10)
+
+    def add(self, url, lang, options=None):
+        now = time.time()
+        with self.lock, self._conn() as c:
+            cur = c.execute("INSERT INTO jobs (url, lang, title, status, stage, progress, message, options, created,"
+                            " updated) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                            (url.strip(), lang, url.strip(), "queued", "", 0.0, "waiting",
+                             json.dumps(options or {}), now, now))
+            return cur.lastrowid
+
+    def update(self, job_id, **fields):
+        fields["updated"] = time.time()
+        keys = [k for k in fields if k in COLS]
+        with self.lock, self._conn() as c:
+            c.execute(f"UPDATE jobs SET {', '.join(k + '=?' for k in keys)} WHERE id=?",
+                      [fields[k] for k in keys] + [job_id])
+
+    def get(self, job_id):
+        with self._conn() as c:
+            row = c.execute(f"SELECT {', '.join(COLS)} FROM jobs WHERE id=?", (job_id,)).fetchone()
+        return self._dict(row) if row else None
+
+    def list(self, limit=200):
+        with self._conn() as c:
+            rows = c.execute(f"SELECT {', '.join(COLS)} FROM jobs ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+        return [self._dict(r) for r in rows]
+
+    def claim_next(self):
+        with self.lock, self._conn() as c:
+            row = c.execute(f"SELECT {', '.join(COLS)} FROM jobs WHERE status='queued' ORDER BY id LIMIT 1").fetchone()
+            if not row:
+                return None
+            c.execute("UPDATE jobs SET status='running', updated=? WHERE id=?", (time.time(), row[0]))
+        return self._dict(row)
+
+    @staticmethod
+    def _dict(row):
+        d = dict(zip(COLS, row))
+        d["options"] = json.loads(d["options"] or "{}")
+        return d
+
+
+class Worker(threading.Thread):
+    def __init__(self, store):
+        super().__init__(daemon=True, name="clip-worker")
+        self.store = store
+        self.wake = threading.Event()
+        self.cancel_ids = set()
+        self.current = None
+
+    def cancel(self, job_id):
+        job = self.store.get(job_id)
+        if job and job["status"] == "queued":
+            self.store.update(job_id, status="cancelled", message="cancelled before start")
+        elif job and job["status"] == "running":
+            self.cancel_ids.add(job_id)
+
+    def run(self):
+        while True:
+            job = self.store.claim_next()
+            if not job:
+                self.wake.wait(2)
+                self.wake.clear()
+                continue
+            self.current = job["id"]
+            self.process(job)
+            self.current = None
+
+    def process(self, job):
+        jid = job["id"]
+
+        def report(stage, frac, msg, **extra):
+            self.store.update(jid, stage=stage, progress=round(float(frac), 3), message=msg, **extra)
+
+        try:
+            pipeline.run(job, cfg.load(), report, lambda: jid in self.cancel_ids)
+            self.store.update(jid, status="done", progress=1.0)
+        except InterruptedError:
+            self.store.update(jid, status="cancelled", message="cancelled (finished stages are kept)")
+        except GateError as e:
+            self.store.update(jid, status="rejected", message=str(e))
+        except Exception as e:  # keep the worker alive; show the error in the queue
+            traceback.print_exc()
+            self.store.update(jid, status="error", message=f"{type(e).__name__}: {e}"[:500])
+        finally:
+            self.cancel_ids.discard(jid)
