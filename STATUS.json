@@ -1,8 +1,8 @@
 {
  "phase": "Slice 1 of 6: link → captioned clips",
- "now": "Repo ready: setup.bat, 34 tests passing, licences. Waiting for the GitHub repo URL to push.",
+ "now": "Pushed to GitHub. Waiting for the real-stream test on the other PC.",
  "eta": "Per stream on CPU: ~3 h of processing per 1 h of stream (measured). Slice 1 done apart from real-stream tests.",
- "updated": "2026-11-12 18:15",
+ "updated": "2026-11-12 18:36",
  "features": [
   {
    "group": "Core (slice 1)",

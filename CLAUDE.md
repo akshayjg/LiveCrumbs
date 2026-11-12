@@ -1,0 +1,73 @@
+# Clipping Frenzy: notes for Claude
+
+A local Gradio app. The user pastes a **finished YouTube live stream** link and gets captioned 9:16 clips. Malayalam is the main language; Hindi and Tamil are configured. One user, running on Windows. See README.md for setup, how a job runs and the folder layout.
+
+## Commands
+- Run the app: `run.bat` (opens http://127.0.0.1:7860).
+- Set up: `setup.bat` (needs Python 3.11 and ffmpeg with libass).
+- Test: `.venv\Scripts\python -m pytest tests`. About 30 s; no network, no speech model.
+- Run the tests after every change. Add a test for each new pipeline stage or bug fix.
+
+## The user's decisions (keep to them)
+- **LLM:** Google Gemini only.
+  - The key comes from the `GOOGLE_API_KEY` env var. Never store it, print it or ask for it.
+  - Don't add Ollama or other local LLMs.
+  - Without a key, the offline picker runs.
+- **Input:** only finished live streams (`live_status == was_live`). Local files are a testing aid behind a setting.
+- **Server:** bind to 127.0.0.1 only. No `share=True`, no public URLs.
+- **Free tools by default.** Don't make a paid service the default.
+- **Large downloads (>500 MB):** ask first. Models live in `<storage>/models/`.
+- **Git:** commit or push only when asked. Remote: github.com/akshayjg/clipping-frenzy (private), branch `main`.
+- **Honesty:**
+  - Don't invent model ids, flags or API signatures. Check them in the installed package or on the Hub, and mark anything unchecked as `[unverified]`.
+  - Report what was really tested and what wasn't.
+- **Writing for the user:** plain, short language. They aren't a developer by trade.
+
+## Code map (`cf/`)
+- `source.py`: yt-dlp gate, audio, chat replay, section-only video downloads.
+- `asr.py`: faster-whisper on CPU int8. ~10-min chunks cut at quiet points, with a checkpoint after each chunk.
+- `chat.py`: hype curve from the chat replay. Message rate is shifted back by the reaction lag and divided by a rolling median.
+- `picker.py`: Gemini (JSON schema, retry, response cache) or the offline heuristic. `snap()` validates every clip.
+- `captions.py`: ASS subtitles (libass + HarfBuzz shape Indic conjuncts).
+- `render.py`: ffmpeg runs with cwd = the job folder and relative paths, so Windows paths never enter the filtergraph.
+- `pipeline.py`: each stage writes a file and is skipped if it exists, which is how resume works.
+  - Video files are shared in `videos/<id>/`.
+  - Job files are in `jobs/<id>_<created>/`.
+- `jobs.py`: SQLite queue plus one worker thread. Running jobs go back to queued on restart.
+- Languages: `config/languages.yaml` (indic-video-toolkit schema plus an `app:` block per language).
+
+## Status (2026-11-12)
+Slice 1 of 6 is built.
+- **Tested on real YouTube:** the live-stream gate, audio download, section download.
+- **Tested only on synthetic data:**
+  - Malayalam model: it loads and runs at 2.85x real time on a Ryzen 5 5500U. Accuracy unknown.
+  - Gemini, with a fake client. The model id `gemini-3.8-flash` hasn't been confirmed by a real call.
+  - Chat hype, captions, render, queue, UI.
+- **Built but never run:** chat replay download.
+- **Next:** the user runs a real Malayalam stream on another PC (maybe a university-managed HP Z1). Fix what that turns up, then build slice 2.
+
+## Plan
+`STATUS.json` lists every feature with status `real|synthetic|built|running|todo`. A status pane on the user's laptop reads it, so update it when status changes.
+
+1. **Slice 2, review:** clip review and caption editing; trim silence and filler words.
+2. **Slice 3, outputs:**
+   - post text and hashtags; thumbnail maker
+   - formats and presets; SRT/VTT export
+   - chapters and summary; highlight recap video; CSV/Excel report
+   - also: credit line and source licence shown per clip; permission checkbox; music warning
+3. **Slice 4, captions:**
+   - style presets, karaoke style, brand kit
+   - dual-language and romanised captions
+   - keyword emphasis and emoji accents; bleeping or masking profanity
+4. **Slice 5, search:** search inside a video (SigLIP2, 1.5 GB download, so ask first); visual re-rank.
+5. **Slice 6, languages:** a tab for languages and quality tests.
+
+Also planned:
+- prevent sleep during jobs (keep-awake)
+- pad clip edges by 0.2–0.3 s
+- storage cleanup in the UI
+- clear error when the Gemini model id is wrong
+
+## Known open issues
+- "unsupported content type": seen by the user. Where it appeared is still unknown.
+- Hugging Face prints an "unauthenticated requests" warning even when the model is already cached. Harmless.
