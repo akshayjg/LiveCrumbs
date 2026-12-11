@@ -1,3 +1,5 @@
+<p align="center"><img src=".github/banner.svg" alt="LiveCrumbs: Finished live streams in, captioned 9:16 clips out" width="100%"></p>
+
 # LiveCrumbs
 
 Paste a **finished YouTube live stream** link → get captioned 9:16 clips. Malayalam first; Hindi and Tamil pre-configured.
