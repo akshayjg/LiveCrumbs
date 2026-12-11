@@ -1,4 +1,4 @@
-# Clipping Frenzy - all free / open-source. Installed in .venv (Python 3.11.9, Windows, CPU).
+# LiveCrumbs - all free / open-source. Installed in .venv (Python 3.11.9, Windows, CPU).
 # Tested 2026-11-12 with: gradio 6.31.0, google-genai 3.2.0, yt-dlp 2026.10.26, faster-whisper 1.2.1,
 #   ruamel.yaml 0.19.1. External: ffmpeg with libass + HarfBuzz on PATH (tested gyan.dev 9.0.1).
 gradio>=6.31

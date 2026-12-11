@@ -1,4 +1,4 @@
-"""Clipping Frenzy - finished YouTube live streams -> captioned vertical clips (Indian languages).
+"""LiveCrumbs - finished YouTube live streams -> captioned vertical clips (Indian languages).
 Run:  .venv\\Scripts\\python app.py      (opens on http://127.0.0.1:7860, this computer only)"""
 import sys
 import time
@@ -112,8 +112,8 @@ def save_settings(*vals):
 def build():
     s = cfg.load()
     lang_choices = langs.choices()
-    with gr.Blocks(title="Clipping Frenzy", analytics_enabled=False) as demo:
-        gr.Markdown("# Clipping Frenzy\nFinished YouTube live streams → captioned vertical clips.")
+    with gr.Blocks(title="LiveCrumbs", analytics_enabled=False) as demo:
+        gr.Markdown("# LiveCrumbs\nFinished YouTube live streams → captioned vertical clips.")
         note = gr.Markdown(picker_note())
         with gr.Tab("Make clips"):
             url = gr.Textbox(label="YouTube link (finished live stream)", placeholder="https://www.youtube.com/watch?v=...")

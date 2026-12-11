@@ -1,4 +1,4 @@
-# Clipping Frenzy: notes for Claude
+# LiveCrumbs: notes for Claude
 
 A local Gradio app. The user pastes a **finished YouTube live stream** link and gets captioned 9:16 clips. Malayalam is the main language; Hindi and Tamil are configured. One user, running on Windows. See README.md for setup, how a job runs and the folder layout.
 
@@ -17,7 +17,7 @@ A local Gradio app. The user pastes a **finished YouTube live stream** link and 
 - **Server:** bind to 127.0.0.1 only. No `share=True`, no public URLs.
 - **Free tools by default.** Don't make a paid service the default.
 - **Large downloads (>500 MB):** ask first. Models live in `<storage>/models/`.
-- **Git:** commit or push only when asked. Remote: github.com/akshayjg/clipping-frenzy (private), branch `main`.
+- **Git:** commit or push only when asked. Remote: github.com/akshayjg/LiveCrumbs (private), branch `main`.
 - **Honesty:**
   - Don't invent model ids, flags or API signatures. Check them in the installed package or on the Hub, and mark anything unchecked as `[unverified]`.
   - Report what was really tested and what wasn't.

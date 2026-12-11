@@ -1,5 +1,5 @@
 @echo off
-rem One-time setup for Clipping Frenzy on Windows: creates .venv, installs Python packages, checks ffmpeg.
+rem One-time setup for LiveCrumbs on Windows: creates .venv, installs Python packages, checks ffmpeg.
 rem Safe to run again (it only installs what is missing). Afterwards start the app with run.bat.
 setlocal
 cd /d "%~dp0"

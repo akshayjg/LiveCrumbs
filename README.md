@@ -1,4 +1,4 @@
-# Clipping Frenzy
+# LiveCrumbs
 
 Paste a **finished YouTube live stream** link → get captioned 9:16 clips. Malayalam first; Hindi and Tamil pre-configured.
 
