@@ -7,6 +7,8 @@ from . import captions, pipeline, render, source
 
 def clean_rows(rows, duration):
     """Check the edited [start, end, text] rows. Raises ValueError with a message for the user."""
+    if any(len(r) != 3 for r in rows):
+        raise ValueError("The table must have only the columns start, end and text. Click the clip again to reset it.")
     out = []
     for i, (s, e, text) in enumerate(rows, 1):
         text = " ".join(str(text or "").split())

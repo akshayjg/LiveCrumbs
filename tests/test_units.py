@@ -306,6 +306,11 @@ def test_bad_times_name_the_line(row):
         edit.clean_rows([[0, 1, "ok"], row], 10)
 
 
+def test_deleted_column_is_explained():                        # the table's own menu offers this
+    with pytest.raises(ValueError, match="start, end and text"):
+        edit.clean_rows([[0, 1]], 10)
+
+
 def test_two_lines_cannot_start_together():
     with pytest.raises(ValueError, match="same time"):
         edit.clean_rows([[1, 2, "a"], [1, 3, "b"]], 10)

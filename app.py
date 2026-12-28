@@ -172,7 +172,7 @@ def build():
             editing = gr.State()
             title_box = gr.Textbox(label="Title on the clip (blank for none)", max_length=120)
             lines = gr.Dataframe(headers=["start", "end", "text"], datatype=["number", "number", "str"], type="array",
-                                 column_count=3, column_limits=(3, 3), column_widths=["12%", "12%", "76%"], interactive=True, wrap=True,
+                                 column_count=3, column_widths=["12%", "12%", "76%"], interactive=True, wrap=True,
                                  label="Caption lines")
             save_b = gr.Button("Save & re-render clip", variant="primary")
             clip_view = [player, clip_md, editing, title_box, lines]
