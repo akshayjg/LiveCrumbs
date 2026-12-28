@@ -1,3 +1,4 @@
+AnekLatin.ttf, AnekMalayalam.ttf: Copyright 2021 The Anek Project Authors (https://github.com/EkType/Anek)
 NotoSansMalayalam.ttf:  Copyright 2022 The Noto Project Authors (https://github.com/notofonts/malayalam)
 NotoSansDevanagari.ttf: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/devanagari)
 NotoSansTamil.ttf:      Copyright 2022 The Noto Project Authors (https://github.com/notofonts/tamil)

@@ -21,12 +21,12 @@ Double-click `run.bat` (or `.venv\Scripts\python app.py`). It opens http://127.0
 - **Speech models** download on first use into `<storage>/models/`. The Malayalam model (`smcproject/vegam-whisper-medium-ml-int8`, 785 MB) downloads with the first Malayalam job.
 
 ## Fixing captions
-In **Queue & history**, pick a job and click a clip. Its caption lines and title appear in a table beside the video. Change the text or times, then click **Save & re-render clip**. The original clip is kept in the job folder; the edited one is `clip_XX_edit<n>.mp4`, and only the latest edit is kept.
+Open a stream and pick a clip, from the pictures or from the numbers on the timeline. Its captions are beside the video: change the text or times, then click **Update video**. Unsaved changes are kept while you look at other clips, but not when you close or reload the page. The original clip is kept in the job folder; the edited one is `clip_XX_edit<n>.mp4`, and only the latest edit is kept.
 
 ## How a job runs
 check link (only `was_live` is accepted) → download audio → chat replay → hype curve → transcribe → pick moments → download only those video sections → render 9:16 + captions.
 
-Each stage saves a file. **Retry** after a crash or cancel skips finished stages.
+Each stage saves a file. **Try again** after a crash or cancel skips finished stages.
 
 | Folder (inside the storage folder) | Contents |
 |---|---|
@@ -35,7 +35,7 @@ Each stage saves a file. **Retry** after a crash or cancel skips finished stages
 | `app.db` | queue + history |
 
 ## Layout
-`app.py` is the UI; its look is in `cf/look.py` (colours) and `assets/app.css` (layout). The pipeline lives in `cf/`:
+`app.py` is the web server and `assets/web/` is the page. The pipeline lives in `cf/`:
 - `source.py`: YouTube or local file
 - `asr.py`
 - `chat.py`
@@ -64,6 +64,7 @@ The tests take about 30 s and need no network and no speech model. Test videos a
   - language config
   - quiet-point chunking
   - job queue
+- `tests/test_app.py`: the web server, including refusing other websites
 - `tests/test_render_pipeline.py`:
   - frame-accurate cuts
   - a full pipeline run that is cancelled, resumed and re-run
@@ -72,6 +73,6 @@ These tests do **not** cover YouTube downloads, real Gemini calls, or Malayalam 
 
 ## Licences
 - Code: MIT ([LICENSE](LICENSE)).
-- Fonts: Noto, OFL 1.1 ([assets/fonts/OFL.txt](assets/fonts/OFL.txt)).
+- Fonts: Noto and Anek, OFL 1.1 ([assets/fonts/OFL.txt](assets/fonts/OFL.txt)).
 - Speech models: see `languages.yaml`.
 - No SupoClip (AGPL) code is used.

@@ -74,9 +74,9 @@
   },
   {
    "group": "Core (slice 1)",
-   "name": "Gradio UI",
+   "name": "Web page (own interface)",
    "status": "synthetic",
-   "note": "API-driven test; gallery click tested as a function, not in a browser"
+   "note": "every action tested in a real browser on generated clips"
   },
   {
    "group": "Slice 2: review",
@@ -161,7 +161,7 @@
   },
   {
    "group": "Repo",
-   "name": "Setup script + automated tests (59)",
+   "name": "Setup script + automated tests (73)",
    "status": "built",
    "note": "pytest tests/ ~30 s; no network/model needed"
   }
