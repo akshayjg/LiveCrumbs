@@ -4,14 +4,15 @@ rem Safe to run again (it only installs what is missing). Afterwards start the a
 setlocal
 cd /d "%~dp0"
 
-rem --- Python 3.11 (tested with 3.11.9) -------------------------------------------------------------
+rem --- Python 3.11 or 3.12 (tested with 3.11.9 and 3.12.10) -------------------------------------------------------------
 set "PY="
 py -3.11 -c "import sys" >nul 2>&1 && set "PY=py -3.11"
+if not defined PY py -3.12 -c "import sys" >nul 2>&1 && set "PY=py -3.12"
 if not defined PY (
-  python -c "import sys; sys.exit(0 if sys.version_info[:2] == (3, 11) else 1)" >nul 2>&1 && set "PY=python"
+  python -c "import sys; sys.exit(0 if sys.version_info[:2] in ((3, 11), (3, 12)) else 1)" >nul 2>&1 && set "PY=python"
 )
 if not defined PY (
-  echo Python 3.11 was not found.
+  echo Python 3.11 or 3.12 was not found.
   echo Install it with:  winget install Python.Python.3.11
   echo then run setup.bat again.
   exit /b 1

@@ -4,7 +4,7 @@ A local Gradio app. The user pastes a **finished YouTube live stream** link and 
 
 ## Commands
 - Run the app: `run.bat` (opens http://127.0.0.1:7860).
-- Set up: `setup.bat` (needs Python 3.11 and ffmpeg with libass).
+- Set up: `setup.bat` (needs Python 3.11 or 3.12 and ffmpeg with libass).
 - Test: `.venv\Scripts\python -m pytest tests`. About 30 s; no network, no speech model.
 - Run the tests after every change. Add a test for each new pipeline stage or bug fix.
 
