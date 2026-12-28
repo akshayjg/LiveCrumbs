@@ -2,6 +2,7 @@
 job resumes where it stopped. Video-level files (audio, chat, transcript) are shared by all jobs for
 the same video; job-level files (picks, renders) live in jobs/<job_id>/."""
 import json
+import re
 import traceback
 from pathlib import Path
 
@@ -111,14 +112,24 @@ def run(job, settings, report, should_stop):
     return clips
 
 
+def edits(job_dir, clip_id):
+    """Numbers of the caption edits rendered for this clip (see edit.py), oldest first."""
+    names = (re.fullmatch(rf"{clip_id}_edit(\d+)\.mp4", p.name) for p in Path(job_dir).glob(f"{clip_id}_edit*.mp4"))
+    return sorted(int(m[1]) for m in names if m)
+
+
 def job_clips(job_dir):
-    """Clips of a finished (or partly finished) job, with file paths."""
+    """Clips of a finished (or partly finished) job, with the file paths of the latest version."""
     if not job_dir:
         return []
     jdir = Path(job_dir)
     out = []
     for c in read_json(jdir / "picks.json", []) or []:
-        mp4, jpg = jdir / f"{c['id']}.mp4", jdir / f"{c['id']}.jpg"
-        if mp4.exists():
-            out.append({**c, "file": str(mp4), "thumb": str(jpg) if jpg.exists() else None})
+        if not (jdir / f"{c['id']}.mp4").exists():
+            continue
+        done = edits(jdir, c["id"])
+        name = f"{c['id']}_edit{done[-1]}" if done else c["id"]
+        jpg = jdir / f"{name}.jpg"
+        out.append({**c, "file": str(jdir / f"{name}.mp4"), "ass": str(jdir / f"{name}.ass"),
+                    "thumb": str(jpg) if jpg.exists() else None})
     return out
