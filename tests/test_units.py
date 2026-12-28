@@ -1,5 +1,6 @@
 """Fast tests: no ffmpeg, no network, no models."""
 import json
+import subprocess
 import unicodedata
 import wave
 
@@ -31,6 +32,17 @@ def test_local_files_off_by_default(tmp_path):
 def test_is_local():
     assert not source.is_local("https://www.youtube.com/watch?v=abc")
     assert source.is_local(r"D:\videos\a.mp4")
+
+
+def test_interrupted_audio_conversion_is_not_reused(tmp_path, monkeypatch):
+    def dies_halfway(cmd, **kw):
+        with open(cmd[-1], "wb") as f:
+            f.write(b"half a file")
+        raise subprocess.CalledProcessError(1, cmd)
+    monkeypatch.setattr(source.subprocess, "run", dies_halfway)
+    with pytest.raises(subprocess.CalledProcessError):
+        source.download_audio({"local_path": "in.mp4"}, tmp_path)
+    assert not (tmp_path / "audio.16k.wav").exists()            # a retry must convert again
 
 
 # --- chat: replay parsing and hype curve ----------------------------------------------------------------
@@ -143,6 +155,17 @@ def test_gemini_gives_up_on_garbage(monkeypatch, tmp_path):
     with pytest.raises((RuntimeError, ValueError)):
         picker._gemini("prompt2", "m", tmp_path)
     assert not list(tmp_path.glob("llm_*.json"))                # failures are not cached
+
+
+def test_gemini_reply_without_usable_clips_is_asked_again(monkeypatch, tmp_path):
+    from google import genai
+    calls = []
+    good = json.dumps({"clips": [{"start": 0, "end": 30, "title": "t", "reason": "r", "score": 50}]})
+    monkeypatch.setattr(genai, "Client", _fake_client(['{"clips": []}', good], calls))
+    monkeypatch.setenv("GOOGLE_API_KEY", "test-not-a-key")
+    s = {"llm": "gemini", "gemini_model": "m"}
+    assert picker.pick(TR, {}, langs.get("ml"), s, tmp_path) == []
+    assert [c["title"] for c in picker.pick(TR, {}, langs.get("ml"), s, tmp_path)] == ["t"]
 
 
 def test_gemini_mode_without_key(monkeypatch):

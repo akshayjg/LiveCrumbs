@@ -36,7 +36,7 @@ def probe(src, settings):
                 "duration": ffprobe_duration(p), "live_status": "local", "local_path": str(p.resolve()),
                 "webpage_url": str(p.resolve())}
     import yt_dlp
-    opts = {"quiet": True, "no_warnings": True, "skip_download": True, "noplaylist": True}
+    opts = {"quiet": True, "skip_download": True, "noplaylist": True}
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
             info = ydl.extract_info(src, download=False)
@@ -70,8 +70,10 @@ def ffprobe_duration(path):
 
 
 def extract_wav(src, wav_path, threads=4):
+    tmp = wav_path.with_suffix(".tmp.wav")      # renamed when complete, so a crash can't leave a half file behind
     subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-threads", str(threads), "-i", str(src),
-                    "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(wav_path)], check=True)
+                    "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(tmp)], check=True)
+    tmp.replace(wav_path)
 
 
 def download_audio(info, vdir, threads=4, hook=None):
@@ -83,7 +85,7 @@ def download_audio(info, vdir, threads=4, hook=None):
         extract_wav(info["local_path"], wav, threads)
         return wav
     import yt_dlp
-    opts = {"quiet": True, "no_warnings": True, "noprogress": True, "format": "bestaudio/best",
+    opts = {"quiet": True, "noprogress": True, "format": "bestaudio/best",
             "outtmpl": str(vdir / "audio_src.%(ext)s"), "progress_hooks": [hook] if hook else []}
     with yt_dlp.YoutubeDL(opts) as ydl:
         ydl.download([info["webpage_url"]])
@@ -106,7 +108,7 @@ def download_chat(info, vdir):
     if not info.get("has_chat_replay"):
         return None
     import yt_dlp
-    opts = {"quiet": True, "no_warnings": True, "skip_download": True, "writesubtitles": True,
+    opts = {"quiet": True, "skip_download": True, "writesubtitles": True,
             "subtitleslangs": ["live_chat"], "outtmpl": str(vdir / "chat")}
     with yt_dlp.YoutubeDL(opts) as ydl:
         ydl.download([info["webpage_url"]])
@@ -128,7 +130,7 @@ def fetch_section(info, vdir, start, end, settings):
     import yt_dlp
     from yt_dlp.utils import download_range_func
     h = int(settings.get("video_max_height", 720))
-    opts = {"quiet": True, "no_warnings": True, "noprogress": True,
+    opts = {"quiet": True, "noprogress": True,
             "format": f"bv*[height<={h}]+ba/b[height<={h}]/b", "merge_output_format": "mp4",
             "download_ranges": download_range_func(None, [(s, e)]), "force_keyframes_at_cuts": True,
             "outtmpl": str(sec_dir / (stem + ".%(ext)s"))}

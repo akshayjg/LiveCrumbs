@@ -40,11 +40,14 @@ def build_prompt(transcript, hype, lang, n, min_s, max_s, extra=""):
     ])
 
 
-def _gemini(prompt, model, cache_dir):
+def _gemini(prompt, model, cache_dir, usable=bool):
+    """Only replies that pass `usable` are cached, so a retry can ask again."""
     key = hashlib.sha256((model + "\n" + prompt).encode("utf-8")).hexdigest()[:24]
     cache = cache_dir / f"llm_{key}.json"
     if cache.exists():
-        return json.loads(cache.read_text(encoding="utf-8"))
+        data = json.loads(cache.read_text(encoding="utf-8"))
+        if usable(data):
+            return data
     from google import genai
     from google.genai import errors, types
     client = genai.Client(api_key=os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY"))
@@ -68,7 +71,8 @@ def _gemini(prompt, model, cache_dir):
             if attempt < 3:
                 continue
             raise RuntimeError(f"Gemini gave no usable answer after 4 tries ({e})")
-    cache.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    if usable(data):
+        cache.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     return data
 
 
@@ -147,7 +151,8 @@ def pick(transcript, hype, lang, settings, cache_dir, n=None, extra=""):
     if mode == "gemini" and not gemini_key_present():
         raise RuntimeError("Gemini selected but GOOGLE_API_KEY is not set (restart the app after setting it)")
     if use_gemini:
-        raw = _gemini(build_prompt(transcript, hype, lang, n, min_s, max_s, extra), settings["gemini_model"], cache_dir)
+        raw = _gemini(build_prompt(transcript, hype, lang, n, min_s, max_s, extra), settings["gemini_model"], cache_dir,
+                      usable=lambda d: snap(d, transcript, n, min_s, max_s))
         picker = f"gemini:{settings['gemini_model']}"
     else:
         raw, picker = offline(transcript, hype, n, min_s, max_s), "offline"

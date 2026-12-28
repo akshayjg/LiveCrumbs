@@ -5,7 +5,7 @@ import subprocess
 import pytest
 
 from conftest import ffmpeg, make_transcript, needs_ffmpeg, probe_streams
-from cf import asr, captions, langs, pipeline, render, source
+from cf import asr, captions, langs, picker, pipeline, render, source
 
 pytestmark = needs_ffmpeg
 
@@ -84,3 +84,39 @@ def test_pipeline_end_to_end_with_cancel_and_resume(stream, settings):
     mtimes = {p.name: p.stat().st_mtime_ns for p in jdir.glob("clip_*.mp4")}
     pipeline.run(job, settings, report, lambda: False)
     assert {p.name: p.stat().st_mtime_ns for p in jdir.glob("clip_*.mp4")} == mtimes
+
+
+def _job_with_transcript(stream, settings):
+    vdir = pipeline.storage(settings) / "videos" / source.probe(str(stream), settings)["id"]
+    vdir.mkdir(parents=True)
+    asr.transcript_path(vdir, "ml", "test").write_text(json.dumps(make_transcript(60)), encoding="utf-8")
+    return {"id": 1, "created": 0, "url": str(stream), "lang": "ml", "options": {}}, vdir
+
+
+def test_retry_picks_again_after_no_moments(stream, settings, monkeypatch):
+    job, _ = _job_with_transcript(stream, settings)
+    monkeypatch.setattr(render, "render_clip", lambda *a, **k: None)
+    with monkeypatch.context() as m:
+        m.setattr(picker, "pick", lambda *a, **k: [])
+        with pytest.raises(RuntimeError, match="no usable moments"):
+            pipeline.run(job, settings, lambda *a, **k: None, lambda: False)
+    assert len(pipeline.run(job, settings, lambda *a, **k: None, lambda: False)) == 2
+
+
+def test_chat_failure_does_not_stop_the_job(stream, settings, monkeypatch):
+    job, vdir = _job_with_transcript(stream, settings)
+    monkeypatch.setattr(render, "render_clip", lambda *a, **k: None)
+    msgs = []
+
+    def report(stage, frac, msg, **kw):
+        msgs.append(msg)
+
+    def broken(*a):
+        raise RuntimeError("chat unavailable")
+    with monkeypatch.context() as m:
+        m.setattr(source, "download_chat", broken)
+        assert len(pipeline.run(job, settings, report, lambda: False)) == 2
+    assert "without chat" in msgs[-1]                           # the user is told
+    pipeline.run({**job, "id": 2}, settings, report, lambda: False)
+    hype = json.loads(next(vdir.glob("hype.lag*.json")).read_text(encoding="utf-8"))
+    assert hype["messages"] == 35                               # the next job fetched the chat after all
