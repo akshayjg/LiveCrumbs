@@ -55,7 +55,7 @@ def test_pipeline_end_to_end_with_cancel_and_resume(stream, settings):
         pipeline.run(job, settings, report, lambda: "pick" in seen)
     jdir = pipeline.storage(settings) / "jobs" / "0001_0"
     assert (jdir / "picks.json").exists() and not list(jdir.glob("clip_*.mp4"))
-    assert (vdir / "audio.16k.wav").exists()
+    assert not (vdir / "audio.16k.wav").exists()                # the transcript is there, so audio isn't needed
 
     # 2) resume: finishes and renders
     seen.clear()
@@ -91,6 +91,26 @@ def _job_with_transcript(stream, settings):
     vdir.mkdir(parents=True)
     asr.transcript_path(vdir, "ml", "test").write_text(json.dumps(make_transcript(60)), encoding="utf-8")
     return {"id": 1, "created": 0, "url": str(stream), "lang": "ml", "options": {}}, vdir
+
+
+def test_audio_is_converted_completely(stream, settings, tmp_path):
+    wav = source.download_audio(source.probe(str(stream), settings), tmp_path)
+    assert source.ffprobe_duration(wav) == pytest.approx(60, abs=0.2)
+    assert [p.name for p in tmp_path.glob("*.wav")] == ["audio.16k.wav"]
+
+
+def test_cancel_is_noticed_during_audio_download(stream, settings, monkeypatch):
+    ticks = []
+
+    def fake_download(info, vdir, threads, hook):
+        for k in range(3):
+            ticks.append(k)
+            hook({"status": "downloading", "downloaded_bytes": k})      # total size unknown, as with some streams
+    monkeypatch.setattr(source, "download_audio", fake_download)
+    job = {"id": 1, "created": 0, "url": str(stream), "lang": "ml", "options": {}}
+    with pytest.raises(InterruptedError):
+        pipeline.run(job, settings, lambda *a, **k: None, lambda: bool(ticks))
+    assert ticks == [0]
 
 
 def test_retry_picks_again_after_no_moments(stream, settings, monkeypatch):

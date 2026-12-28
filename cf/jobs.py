@@ -1,15 +1,24 @@
 """SQLite job table + one background worker (one job at a time keeps the laptop usable)."""
+import ctypes
 import json
 import sqlite3
+import sys
 import threading
 import time
 import traceback
+from pathlib import Path
 
 from . import pipeline, settings as cfg
 from .source import GateError
 
 COLS = ["id", "url", "lang", "title", "status", "stage", "progress", "message", "options", "video_dir", "job_dir",
         "created", "updated"]
+
+
+def keep_awake(on):
+    """Stop Windows from going to sleep while a job runs (the screen may still turn off). Applies to this thread."""
+    if sys.platform == "win32":
+        ctypes.windll.kernel32.SetThreadExecutionState(0x80000001 if on else 0x80000000)
 
 
 class Store:
@@ -20,11 +29,14 @@ class Store:
             c.execute("""CREATE TABLE IF NOT EXISTS jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT, lang TEXT,
                 title TEXT, status TEXT, stage TEXT, progress REAL, message TEXT, options TEXT, video_dir TEXT,
                 job_dir TEXT, created REAL, updated REAL)""")
-            # jobs interrupted by a crash/restart resume from their last finished stage
-            c.execute("UPDATE jobs SET status='queued', message='resuming after restart' WHERE status='running'")
 
     def _conn(self):
         return sqlite3.connect(self.path, timeout=10)
+
+    def requeue_interrupted(self):
+        """Jobs interrupted by a crash/restart resume from their last finished stage."""
+        with self.lock, self._conn() as c:
+            c.execute("UPDATE jobs SET status='queued', message='resuming after restart' WHERE status='running'")
 
     def add(self, url, lang, options=None):
         now = time.time()
@@ -83,6 +95,7 @@ class Worker(threading.Thread):
             self.cancel_ids.add(job_id)
 
     def run(self):
+        self.store.requeue_interrupted()
         while True:
             job = self.store.claim_next()
             if not job:
@@ -99,8 +112,11 @@ class Worker(threading.Thread):
         def report(stage, frac, msg, **extra):
             self.store.update(jid, stage=stage, progress=round(float(frac), 3), message=msg, **extra)
 
+        keep_awake(True)
         try:
-            pipeline.run(job, cfg.load(), report, lambda: jid in self.cancel_ids)
+            # a new storage folder applies after a restart, together with its own app.db
+            settings = {**cfg.load(), "storage_dir": str(Path(self.store.path).parent)}
+            pipeline.run(job, settings, report, lambda: jid in self.cancel_ids)
             self.store.update(jid, status="done", progress=1.0)
         except InterruptedError:
             self.store.update(jid, status="cancelled", message="cancelled (finished stages are kept)")
@@ -111,3 +127,4 @@ class Worker(threading.Thread):
             self.store.update(jid, status="error", message=f"{type(e).__name__}: {e}"[:500])
         finally:
             self.cancel_ids.discard(jid)
+            keep_awake(False)

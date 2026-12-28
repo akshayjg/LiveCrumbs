@@ -1,6 +1,7 @@
 """Fast tests: no ffmpeg, no network, no models."""
 import json
 import subprocess
+import sys
 import unicodedata
 import wave
 
@@ -34,6 +35,59 @@ def test_is_local():
     assert source.is_local(r"D:\videos\a.mp4")
 
 
+@pytest.mark.parametrize("link", ["youtu.be/abc", "www.youtube.com/watch?v=abc", "https://youtu.be/abc"])
+def test_youtube_link_works_without_https(link, monkeypatch):
+    import yt_dlp
+    opened = []
+
+    class FakeYDL:
+        def __init__(self, opts): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+
+        def extract_info(self, url, download):
+            opened.append(url)
+            return {"id": "abc", "live_status": "was_live"}
+    monkeypatch.setattr(yt_dlp, "YoutubeDL", FakeYDL)
+    assert source.probe(link, {})["id"] == "abc"
+    assert opened == ["https://" + link.removeprefix("https://")]
+
+
+def test_cancel_stops_the_audio_download(tmp_path):
+    """Uses the real yt-dlp on a small local web server: it must pass the cancel through, not wrap or retry it."""
+    import http.server
+    import threading
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "audio/mpeg")
+            self.send_header("Content-Length", "3000000")
+            self.end_headers()
+            if self.command == "GET":
+                try:
+                    self.wfile.write(b"x" * 3000000)
+                except OSError:
+                    pass                                        # the client hung up: that is the point
+        do_HEAD = do_GET
+
+        def log_message(self, *a): pass
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    ticks = []
+
+    def hook(d):
+        ticks.append(d)
+        raise InterruptedError("cancelled")
+    try:
+        with pytest.raises(InterruptedError):
+            source.download_audio({"webpage_url": f"http://127.0.0.1:{srv.server_port}/a.mp3"}, tmp_path, hook=hook)
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    assert len(ticks) == 1
+
+
 def test_interrupted_audio_conversion_is_not_reused(tmp_path, monkeypatch):
     def dies_halfway(cmd, **kw):
         with open(cmd[-1], "wb") as f:
@@ -61,6 +115,15 @@ def test_chat_parse_and_hype(tmp_path):
     assert chat.score_at(h, 140, 160) >= 2
     assert chat.score_at(h, 0, 60) < 2
     assert chat.score_at({}, 0, 10) == 0.0
+
+
+def test_hype_words_match_whole_words():
+    def weight(text, word):
+        return chat.hype([(20.0, text)], 60, 8, hype_words=[word])["scores"][1]
+    assert weight("what is new now", "w") == 1.0                # no bonus for a letter inside other words
+    assert weight("huge W", "w") == weight("WWWW", "w") == 1.5
+    assert weight("wowww!", "wow") == weight("clip it now", "clip it") == 1.5
+    assert weight("so good😂😂", "😂") == weight("yes!!!!", "!!!") == 1.5
 
 
 def test_chat_emoji_runs(tmp_path):
@@ -96,6 +159,20 @@ def test_snap_respects_count_and_sorts():
     raw = {"clips": [{"start": s, "end": s + 30, "title": str(s), "reason": "", "score": 1} for s in (200, 0, 100)]}
     out = picker.snap(raw, TR, n=2, min_s=20, max_s=60)
     assert [c["title"] for c in out] == ["0", "200"]           # first two by LLM rank, then sorted by time
+
+
+def test_snap_pads_edges_into_silence_only():
+    def seg(s, e):
+        return {"start": s, "end": e, "text": "x", "words": []}
+    tr = {"duration": 100, "segments": [seg(0, 9.9), seg(10, 40), seg(45, 70), seg(70, 100)]}
+
+    def cut(s, e, max_s=60):
+        c = picker.snap({"clips": [{"start": s, "end": e}]}, tr, 1, 20, max_s)[0]
+        return c["start"], c["end"]
+    assert cut(10, 40) == (9.9, 40.25)                          # stops at the previous speech; 0.25 s after
+    assert cut(45, 70) == (44.75, 70)                           # speech follows at once: no room after
+    assert cut(70, 100) == (70, 100)                            # never past the end of the stream
+    assert cut(10, 40, max_s=30) == (10, 40)                    # never longer than the maximum
 
 
 def test_offline_picker_prefers_hype():
@@ -279,5 +356,40 @@ def test_restart_requeues_running_jobs(tmp_path):
     s = jobs.Store(tmp_path / "app.db")
     jid = s.add("u", "ml")
     assert s.claim_next()["id"] == jid and s.get(jid)["status"] == "running"
-    s2 = jobs.Store(tmp_path / "app.db")                        # app restarted mid-job
+    s2 = jobs.Store(tmp_path / "app.db")
+    assert s2.get(jid)["status"] == "running"                   # a second copy that only opens the queue changes nothing
+    s2.requeue_interrupted()                                    # the worker of a restarted app does this first
     assert s2.get(jid)["status"] == "queued"
+
+
+def test_new_storage_folder_waits_for_restart(tmp_path, monkeypatch):
+    from cf import jobs
+    monkeypatch.setattr(jobs.cfg, "load", lambda: {"storage_dir": str(tmp_path / "new"), "clip_count": 3})
+    seen = {}
+    monkeypatch.setattr(jobs.pipeline, "run", lambda job, settings, *a: seen.update(settings))
+    store = jobs.Store(tmp_path / "app.db")
+    store.add("u", "ml")
+    jobs.Worker(store).process(store.claim_next())
+    assert seen == {"storage_dir": str(tmp_path), "clip_count": 3}
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows only")
+def test_pc_stays_awake_only_during_a_job(tmp_path, monkeypatch):
+    import ctypes
+    from cf import jobs
+
+    def awake():                                                # setting a state returns the previous one
+        k = ctypes.windll.kernel32
+        prev = k.SetThreadExecutionState(0x80000000)
+        k.SetThreadExecutionState(prev)
+        return bool(prev & 1)
+    during = []
+
+    def fake_run(*a):
+        during.append(awake())
+        raise RuntimeError("bad")
+    monkeypatch.setattr(jobs.pipeline, "run", fake_run)
+    store = jobs.Store(tmp_path / "app.db")
+    store.add("u", "ml")
+    jobs.Worker(store).process(store.claim_next())
+    assert during == [True] and not awake()

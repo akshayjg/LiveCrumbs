@@ -15,6 +15,9 @@ GATE_MESSAGES = {
 }
 
 
+WAV_NAME = "audio.16k.wav"
+
+
 class GateError(Exception):
     pass
 
@@ -26,6 +29,8 @@ def is_local(src):
 def probe(src, settings):
     """Return a small info dict; raise GateError if the source is not allowed."""
     src = src.strip()
+    if re.match(r"([\w-]+\.)?(youtube\.com|youtu\.be)/", src, re.I):
+        src = "https://" + src
     if is_local(src):
         if not settings.get("allow_local_files"):
             raise GateError("Paste a YouTube link (local files are off; enable them in Settings for testing).")
@@ -77,18 +82,27 @@ def extract_wav(src, wav_path, threads=4):
 
 
 def download_audio(info, vdir, threads=4, hook=None):
-    """-> 16 kHz mono wav in vdir."""
-    wav = vdir / "audio.16k.wav"
+    """-> 16 kHz mono wav in vdir. `hook` may raise InterruptedError to cancel the download."""
+    wav = vdir / WAV_NAME
     if wav.exists():
         return wav
     if info.get("local_path"):
         extract_wav(info["local_path"], wav, threads)
         return wav
     import yt_dlp
+
+    def cancellable(d):
+        try:
+            hook(d)
+        except InterruptedError as e:           # an OSError, which yt-dlp would report as a failed download
+            raise yt_dlp.utils.DownloadCancelled(str(e))
     opts = {"quiet": True, "noprogress": True, "format": "bestaudio/best",
-            "outtmpl": str(vdir / "audio_src.%(ext)s"), "progress_hooks": [hook] if hook else []}
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        ydl.download([info["webpage_url"]])
+            "outtmpl": str(vdir / "audio_src.%(ext)s"), "progress_hooks": [cancellable] if hook else []}
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            ydl.download([info["webpage_url"]])
+    except yt_dlp.utils.DownloadCancelled as e:
+        raise InterruptedError(str(e))
     srcs = [p for p in vdir.glob("audio_src.*") if p.suffix not in (".part", ".ytdl")]
     if not srcs:
         raise RuntimeError("audio download produced no file")

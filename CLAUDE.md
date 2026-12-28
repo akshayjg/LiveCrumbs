@@ -27,13 +27,13 @@ A local Gradio app. The user pastes a **finished YouTube live stream** link and 
 - `source.py`: yt-dlp gate, audio, chat replay, section-only video downloads.
 - `asr.py`: faster-whisper on CPU int8. ~10-min chunks cut at quiet points, with a checkpoint after each chunk.
 - `chat.py`: hype curve from the chat replay. Message rate is shifted back by the reaction lag and divided by a rolling median.
-- `picker.py`: Gemini (JSON schema, retry, response cache) or the offline heuristic. `snap()` validates every clip.
+- `picker.py`: Gemini (JSON schema, retry, response cache) or the offline heuristic. `snap()` validates every clip and pads its edges into silence.
 - `captions.py`: ASS subtitles (libass + HarfBuzz shape Indic conjuncts).
 - `render.py`: ffmpeg runs with cwd = the job folder and relative paths, so Windows paths never enter the filtergraph.
 - `pipeline.py`: each stage writes a file and is skipped if it exists, which is how resume works.
   - Video files are shared in `videos/<id>/`.
   - Job files are in `jobs/<id>_<created>/`.
-- `jobs.py`: SQLite queue plus one worker thread. Running jobs go back to queued on restart.
+- `jobs.py`: SQLite queue plus one worker thread, which keeps Windows awake during a job. Running jobs go back to queued when the worker starts (after the port is taken, so a second copy can't disturb them).
 - Languages: `config/languages.yaml` (indic-video-toolkit schema plus an `app:` block per language).
 
 ## Status (2026-11-12)
@@ -63,8 +63,6 @@ Slice 1 of 6 is built.
 5. **Slice 6, languages:** a tab for languages and quality tests.
 
 Also planned:
-- prevent sleep during jobs (keep-awake)
-- pad clip edges by 0.2–0.3 s
 - storage cleanup in the UI
 - clear error when the Gemini model id is wrong
 
