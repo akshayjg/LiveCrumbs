@@ -44,14 +44,19 @@ def run(job, settings, report, should_stop):
     jdir.mkdir(parents=True, exist_ok=True)
     report("check", 1, info["title"], video_dir=str(vdir), job_dir=str(jdir), title=info["title"])
 
-    step("audio", 0, "downloading audio")
-    def dl_hook(d):
-        if d.get("status") == "downloading" and d.get("total_bytes"):
-            report("audio", d["downloaded_bytes"] / d["total_bytes"], "downloading audio")
-    wav = source.download_audio(info, vdir, threads, dl_hook)
+    model_id = asr.model_for(lang, settings)
+    tpath = asr.transcript_path(vdir, lang["code"], model_id)
+    wav = vdir / source.WAV_NAME
+    if not (tpath.exists() and info.get("duration")):       # otherwise nothing below needs the audio
+        step("audio", 0, "downloading audio")
+        def dl_hook(d):
+            if d.get("status") == "downloading":
+                total = d.get("total_bytes") or d.get("total_bytes_estimate")
+                step("audio", min(1.0, d["downloaded_bytes"] / total) if total else 0, "downloading audio")
+        wav = source.download_audio(info, vdir, threads, dl_hook)
 
     step("chat", 0, "fetching chat replay")
-    hype_file = vdir / f"hype.lag{int(settings.get('chat_reaction_lag_s', 8))}.json"
+    hype_file = vdir / f"hype.lag{float(settings.get('chat_reaction_lag_s', 8)):g}.json"
     hype = read_json(hype_file)
     chat_note = ""
     if hype is None:
@@ -68,9 +73,7 @@ def run(job, settings, report, should_stop):
         else:                                   # not saved: the replay may appear on YouTube later
             hype = {"messages": 0, "scores": [], "peaks": [], "note": "no chat replay"}
 
-    model_id = asr.model_for(lang, settings)
     step("transcribe", 0, f"loading speech model {model_id} (first use downloads it)")
-    tpath = asr.transcript_path(vdir, lang["code"], model_id)
     transcript = asr.transcribe(wav, lang, settings, tpath, lambda f, m: step("transcribe", f, m), should_stop)
 
     step("pick", 0, "choosing moments")

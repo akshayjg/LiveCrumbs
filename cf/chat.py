@@ -1,5 +1,6 @@
 """Live-chat hype from yt-dlp's live_chat replay (JSON lines). Computed locally; chat never goes to the LLM."""
 import json
+import re
 import statistics
 
 
@@ -40,19 +41,28 @@ def parse(path):
     return msgs
 
 
+def _word_pattern(w):
+    """Whole words for plain English (the last letter may repeat: "lolll"), so "w" doesn't match "now".
+    Emoji, "!!!" and Indian-language words match anywhere."""
+    w = w.lower()
+    if w.isascii() and w[-1].isalnum():
+        return re.compile(rf"(?<!\w){re.escape(w)}+(?!\w)")
+    return re.compile(re.escape(w))
+
+
 def hype(msgs, duration, lag_s=8.0, bin_s=10.0, hype_words=(), window_bins=30):
     """Messages per bin (hype words count extra), shifted back by the reaction lag, divided by a rolling
     median baseline so a growing audience doesn't make the whole second half look 'hype'."""
     n = max(1, int((duration or 0) // bin_s) + 1)
     counts = [0.0] * n
-    words = [w.lower() for w in hype_words]
+    patterns = [_word_pattern(w) for w in hype_words if w]
     for t, text in msgs:
         if t < lag_s:                  # can't be a reaction to anything in the stream (and would pile into bin 0)
             continue
         i = int((t - lag_s) // bin_s)
         if i < n:
             low = text.lower()
-            counts[i] += 1.0 + 0.5 * sum(1 for w in words if w and w in low)
+            counts[i] += 1.0 + 0.5 * sum(1 for p in patterns if p.search(low))
     scores = []
     for i in range(n):
         lo, hi = max(0, i - window_bins), min(n, i + window_bins + 1)

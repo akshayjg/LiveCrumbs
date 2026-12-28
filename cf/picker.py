@@ -8,6 +8,8 @@ import time
 from . import chat
 from .asr import fmt
 
+EDGE_PAD_S = 0.25    # silence kept around a clip, so words aren't cut off abruptly
+
 SCHEMA = {
     "type": "object",
     "properties": {"clips": {"type": "array", "items": {
@@ -132,6 +134,9 @@ def snap(raw, transcript, n, min_s, max_s):
             continue
         if any(min(e, o["end"]) - max(s, o["start"]) > 1.0 for o in out):   # clips must not repeat content
             continue
+        pad = min(EDGE_PAD_S, (max_s - (e - s)) / 2)        # only into silence, and never past max_s
+        s = min(s, max(s - pad, ends[si - 1] if si else 0.0))
+        e = max(e, min(e + pad, starts[ei + 1] if ei + 1 < len(segs) else transcript.get("duration", e)))
         out.append({"start": round(s, 2), "end": round(e, 2), "title": str(c.get("title", "")).strip()[:120],
                     "reason": str(c.get("reason", "")).strip()[:300], "score": int(c.get("score", 0) or 0)})
         if len(out) >= n:

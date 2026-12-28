@@ -18,7 +18,7 @@ Leave 15-20 GB free on the storage drive: a 1 h stream needs about 115 MB of aud
 Double-click `run.bat` (or `.venv\Scripts\python app.py`). It opens http://127.0.0.1:7860, which is reachable only from this computer.
 
 - **Gemini:** set the Windows environment variable `GOOGLE_API_KEY`, then restart the app. Without it, an offline picker (chat spikes + dense speech) chooses the clips.
-- **Speech models** download on first use into `<storage>/models/`. The Malayalam model (`smcproject/vegam-whisper-medium-ml-int8`, 785 MB) is already there.
+- **Speech models** download on first use into `<storage>/models/`. The Malayalam model (`smcproject/vegam-whisper-medium-ml-int8`, 785 MB) downloads with the first Malayalam job.
 
 ## How a job runs
 check link (only `was_live` is accepted) → download audio → chat replay → hype curve → transcribe → pick moments → download only those video sections → render 9:16 + captions.
@@ -51,7 +51,8 @@ Languages live in `config/languages.yaml`, using the indic-video-toolkit schema 
 ```
 The tests take about 30 s and need no network and no speech model. Test videos are generated with ffmpeg, and a pre-written Malayalam transcript stands in for Whisper.
 - `tests/test_units.py`:
-  - live-stream gate
+  - live-stream gate and links
+  - cancelling a download (local web server)
   - chat replay parsing and hype
   - clip validation
   - Gemini retry and cache (fake client)

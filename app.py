@@ -1,7 +1,9 @@
 """LiveCrumbs - finished YouTube live streams -> captioned vertical clips (Indian languages).
 Run:  .venv\\Scripts\\python app.py      (opens on http://127.0.0.1:7860, this computer only)"""
+import socket
 import sys
 import time
+import webbrowser
 from datetime import datetime
 
 import gradio as gr
@@ -105,7 +107,8 @@ def save_settings(*vals):
         return "Min clip length must be below max.", picker_note()
     old = cfg.load()["storage_dir"]
     cfg.save(data)
-    note = " Storage folder changed: restart the app to use it." if data["storage_dir"] != old else ""
+    note = (" Storage folder changed: restart the app to use it. "
+            "Existing clips and history stay in the old folder.") if data["storage_dir"] != old else ""
     return f"Saved at {time.strftime('%H:%M:%S')}.{note} New settings apply to the next job.", picker_note()
 
 
@@ -181,6 +184,21 @@ def build():
 
 
 if __name__ == "__main__":
-    worker.start()
-    build().launch(server_name="127.0.0.1", server_port=7860, share=False, inbrowser="--no-browser" not in sys.argv,
-                   allowed_paths=[str(STORE_DIR)], footer_links=[])
+    show = "--no-browser" not in sys.argv
+    demo = build()
+    try:
+        demo.launch(server_name="127.0.0.1", server_port=7860, share=False, inbrowser=show,
+                    allowed_paths=[str(STORE_DIR)], footer_links=[], prevent_thread_lock=True)
+    except OSError:
+        try:
+            socket.create_connection(("127.0.0.1", 7860), timeout=2).close()
+        except OSError:
+            pass
+        else:
+            print("LiveCrumbs seems to be open already: http://127.0.0.1:7860")
+            if show:
+                webbrowser.open("http://127.0.0.1:7860")
+            sys.exit()
+        raise
+    worker.start()      # only after the port is ours: a second copy must not touch the running job
+    demo.block_thread()
