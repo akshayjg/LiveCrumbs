@@ -21,7 +21,7 @@ Double-click `run.bat` (or `.venv\Scripts\python app.py`). It opens http://127.0
 - **Speech models** download on first use into `<storage>/models/`. The Malayalam model (`smcproject/vegam-whisper-medium-ml-int8`, 785 MB) downloads with the first Malayalam job.
 
 ## Fixing captions
-Open a stream and pick a clip, from the pictures or from the numbers on the timeline. Its captions are beside the video: change the text or times, then click **Update video**. Unsaved changes are kept while you look at other clips, but not when you close or reload the page. The original clip is kept in the job folder; the edited one is `clip_XX_edit<n>.mp4`, and only the latest edit is kept.
+Open a stream and pick a clip, from the pictures or from the marked parts of the timeline. Its captions are beside the video: change the text or times, then click **Update video**. Unsaved changes are kept while you look at other clips, but not when you close or reload the page. The original clip is kept in the job folder; the edited one is `clip_XX_edit<n>.mp4`, and only the latest edit is kept.
 
 ## How a job runs
 check link (only `was_live` is accepted) → download audio → chat replay → hype curve → transcribe → pick moments → download only those video sections → render 9:16 + captions.

@@ -25,7 +25,7 @@ A local web app: a small FastAPI server and a plain HTML/CSS/JS page, with no bu
 
 ## Code map (`cf/`)
 - `../app.py`: the web server (JSON under `/api`, clips under `/media`). It refuses requests from other websites, because they can reach 127.0.0.1 too.
-- `../assets/web/`: the page. Look: README banner colours (night blue, orange, sound bars), Anek typeface, always dark. The user wants it modern, simple and smooth like a good iPhone app, but not Apple-looking. No outside fonts or files; use `textContent`, never `innerHTML`, for titles and captions.
+- `../assets/web/`: the page. Look: modern and minimalist, as the user asked: black, white and one orange accent, hairlines instead of boxes, Anek typeface, follows the Windows light or dark setting. Not Apple-looking. Before adding anything to a screen, ask whether it can be left out. No outside fonts or files; use `textContent`, never `innerHTML`, for titles and captions.
 - `source.py`: yt-dlp gate, audio, chat replay, section-only video downloads.
 - `asr.py`: faster-whisper on CPU int8. ~10-min chunks cut at quiet points, with a checkpoint after each chunk.
 - `chat.py`: hype curve from the chat replay. Message rate is shifted back by the reaction lag and divided by a rolling median.
