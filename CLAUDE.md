@@ -1,6 +1,6 @@
 # LiveCrumbs: notes for Claude
 
-A local Gradio app. The user pastes a **finished YouTube live stream** link and gets captioned 9:16 clips. Malayalam is the main language; Hindi and Tamil are configured. One user, running on Windows. See README.md for setup, how a job runs and the folder layout.
+A local web app: a small FastAPI server and a plain HTML/CSS/JS page, with no build step. The user pastes a **finished YouTube live stream** link and gets captioned 9:16 clips. Malayalam is the main language; Hindi and Tamil are configured. One user, running on Windows. See README.md for setup, how a job runs and the folder layout.
 
 ## Commands
 - Run the app: `run.bat` (opens http://127.0.0.1:7860).
@@ -24,7 +24,8 @@ A local Gradio app. The user pastes a **finished YouTube live stream** link and 
 - **Writing for the user:** plain, short language. They aren't a developer by trade.
 
 ## Code map (`cf/`)
-- `look.py` + `assets/app.css`: the look, taken from the README banner (night blue, orange, sound bars). Always dark. The user wants it as simple and smooth as a good iPhone app, but not Apple-looking. No outside fonts or files.
+- `../app.py`: the web server (JSON under `/api`, clips under `/media`). It refuses requests from other websites, because they can reach 127.0.0.1 too.
+- `../assets/web/`: the page. Look: README banner colours (night blue, orange, sound bars), Anek typeface, always dark. The user wants it modern, simple and smooth like a good iPhone app, but not Apple-looking. No outside fonts or files; use `textContent`, never `innerHTML`, for titles and captions.
 - `source.py`: yt-dlp gate, audio, chat replay, section-only video downloads.
 - `asr.py`: faster-whisper on CPU int8. ~10-min chunks cut at quiet points, with a checkpoint after each chunk.
 - `chat.py`: hype curve from the chat replay. Message rate is shifted back by the reaction lag and divided by a rolling median.

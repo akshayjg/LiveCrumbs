@@ -1,0 +1,115 @@
+"""The web server in app.py: what the page asks for, and what it must refuse. No network, no ffmpeg."""
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+
+from cf import captions, jobs, settings as cfg
+
+HOME = "http://127.0.0.1:7860"
+
+
+@pytest.fixture()
+def web(tmp_path, monkeypatch):
+    monkeypatch.setattr(cfg, "SETTINGS_FILE", tmp_path / "settings.json")
+    cfg.save({"storage_dir": str(tmp_path / "store")})
+    import app
+    store = jobs.Store(cfg.storage() / "app.db")
+    client = TestClient(app.create(store, jobs.Worker(store)), base_url=HOME)
+    client.store = store
+    return client
+
+
+@pytest.fixture()
+def done_job(web):
+    """A finished job with one clip; the video is a stand-in file."""
+    root = cfg.storage()
+    vdir, jdir = root / "videos" / "v", root / "jobs" / "0001_0"
+    vdir.mkdir(parents=True)
+    jdir.mkdir(parents=True)
+    (vdir / "info.json").write_text(json.dumps({"id": "v", "duration": 100}))
+    (vdir / "hype.lag8.json").write_text(json.dumps({"bin_s": 10, "scores": [1, 1, 4, 1, 1, 1, 1, 1, 1, 1, 1]}))
+    clip = {"id": "clip_01", "start": 20, "end": 30, "title": "T", "reason": "r", "score": 90, "picker": "offline"}
+    (jdir / "picks.json").write_text(json.dumps([clip]))
+    (jdir / "clip_01.mp4").write_bytes(b"0123456789")
+    (jdir / "clip_01.jpg").write_bytes(b"jpg")
+    (jdir / "clip_01.ass").write_text(captions.build_ass([("hello", 0, 2)], 10, "Noto Sans Malayalam"), encoding="utf-8")
+    jid = web.store.add("https://youtu.be/v", "ml", {"layout": "blur"})
+    web.store.update(jid, status="done", title="Stream", video_dir=str(vdir), job_dir=str(jdir))
+    return jid
+
+
+def test_page_and_its_files_are_served(web):
+    assert "LiveCrumbs" in web.get("/").text
+    for f in ("app.js", "app.css"):
+        assert web.get(f"/web/{f}").status_code == 200
+
+
+def test_add_job(web):
+    r = web.post("/api/jobs", json={"url": " https://youtu.be/x ", "lang": "ml", "count": 3, "layout": "crop"})
+    job = web.store.get(r.json()["id"])
+    assert job["url"] == "https://youtu.be/x" and job["options"]["clip_count"] == 3 and job["options"]["layout"] == "crop"
+    assert web.get("/api/state").json()["jobs"][0]["status"] == "queued"
+
+
+@pytest.mark.parametrize("bad", [{"url": " "}, {"lang": "xx"}, {"count": 0}, {"count": 99}, {"layout": "wide"}])
+def test_bad_jobs_are_refused(web, bad):
+    r = web.post("/api/jobs", json={"url": "https://youtu.be/x", "lang": "ml", "count": 3, "layout": "blur", **bad})
+    assert r.status_code == 422 and web.store.list() == []
+
+
+def test_job_page_has_clips_captions_and_timeline(web, done_job):
+    d = web.get(f"/api/jobs/{done_job}").json()
+    assert d["duration"] == 100 and max(d["wave"]) == 1.0 and d["wave"].index(1.0) / len(d["wave"]) == pytest.approx(.2, abs=.03)
+    c = d["clips"][0]
+    assert c["rows"] == [[0.0, 2.0, "hello"]] and "file" not in c               # no paths from this PC in the page
+    assert web.get(c["video"]).content == b"0123456789"
+    part = web.get(c["video"], headers={"Range": "bytes=2-4"})                  # needed to jump around in the video
+    assert part.status_code == 206 and part.content == b"234"
+
+
+def test_media_serves_only_clips(web, done_job):
+    for path in (f"/media/{done_job}/picks.json", f"/media/{done_job}/..%2F..%2Fapp.db", f"/media/{done_job}/clip_01.ass", "/media/99/clip_01.mp4"):
+        assert web.get(path).status_code == 404
+
+
+def test_save_captions(web, done_job, monkeypatch):
+    import app
+    got = []
+    monkeypatch.setattr(app.edit, "save", lambda job, clip, rows, title, settings: got.append((job["id"], clip, rows, title)))
+    url = f"/api/jobs/{done_job}/clips/clip_01/captions"
+    assert web.put(url, json={"title": "New", "rows": [[0, 2, "hi"]]}).json()["id"] == "clip_01"
+    assert got == [(done_job, "clip_01", [[0, 2, "hi"]], "New")]
+    assert web.put(url.replace("clip_01", "clip_09"), json={"title": "", "rows": []}).status_code == 404
+
+
+def test_caption_mistakes_are_explained(web, done_job):
+    r = web.put(f"/api/jobs/{done_job}/clips/clip_01/captions", json={"title": "", "rows": [[3, 1, "a"]]})
+    assert r.status_code == 422 and "Line 1" in r.json()["detail"]
+
+
+def test_settings_round_trip_and_checks(web):
+    s = web.get("/api/settings").json()["values"]
+    assert web.put("/api/settings", json={**s, "clip_max_s": 40}).status_code == 200 and cfg.load()["clip_max_s"] == 40
+    for bad in ({"clip_min_s": 50}, {"caption_size": "big"}, {"layout": "wide"}, {"storage_dir": " "}, {"cpu_threads": 0}):
+        r = web.put("/api/settings", json={**s, "clip_max_s": 40, **bad})
+        assert r.status_code == 422 and isinstance(r.json()["detail"], str), bad
+    assert cfg.load()["clip_min_s"] == 20
+
+
+def test_cancel_and_retry(web):
+    jid = web.store.add("u", "ml")
+    web.post(f"/api/jobs/{jid}/cancel")
+    assert web.store.get(jid)["status"] == "cancelled"
+    web.post(f"/api/jobs/{jid}/retry")
+    assert web.store.get(jid)["status"] == "queued"
+    web.store.update(jid, status="running")
+    web.post(f"/api/jobs/{jid}/retry")
+    assert web.store.get(jid)["status"] == "running"                            # it is already being worked on
+
+
+def test_other_websites_cannot_use_the_app(web):
+    body = {"url": "https://youtu.be/x", "lang": "ml", "count": 3, "layout": "blur"}
+    assert web.post("/api/jobs", json=body, headers={"Origin": "https://evil.example"}).status_code == 403
+    assert web.get("/api/state", headers={"Host": "evil.example"}).status_code == 403      # DNS rebinding
+    assert web.post("/api/jobs", json=body, headers={"Origin": HOME}).status_code == 200
