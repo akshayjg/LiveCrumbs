@@ -5,7 +5,7 @@
 Paste a **finished YouTube live stream** link → get captioned 9:16 clips. Malayalam first; Hindi and Tamil pre-configured.
 
 ## Setup (once)
-Needs Windows, **Python 3.11** and **ffmpeg with libass** (the gyan.dev build has it):
+Needs Windows, **Python 3.11 or 3.12** and **ffmpeg with libass** (the gyan.dev build has it):
 ```
 winget install Python.Python.3.11
 winget install Gyan.FFmpeg
