@@ -3,6 +3,7 @@ Run:  .venv\\Scripts\\python app.py      (opens on http://127.0.0.1:7860, this c
 import socket
 import sys
 import time
+import traceback
 import webbrowser
 from datetime import datetime
 from pathlib import Path
@@ -87,12 +88,14 @@ def pick_clip(job_id, clips, evt: gr.SelectData):
 
 
 def save_captions(editing, title, rows):
-    if not editing:
-        raise gr.Error("Pick a clip first.")
     try:
+        if not editing:
+            raise ValueError("Pick a clip first.")
         edit.save(store.get(editing["job"]), editing["clip"], rows, title, cfg.load())
-    except Exception as e:          # the table keeps the user's edits, so they can fix the line and save again
-        raise gr.Error(str(e))
+    except Exception as e:          # not gr.Error: that covers the table, and the user needs it to fix the line
+        traceback.print_exc()
+        gr.Warning(f"Not saved. {e}")
+        return [gr.skip()] * 8
     gallery, clips, info, *_ = show_job(editing["job"])
     gr.Info("Saved. The clip now has your captions.")
     return gallery, clips, info, *open_clip(editing["job"], next(c for c in clips if c["id"] == editing["clip"]))
