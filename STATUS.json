@@ -160,7 +160,7 @@
   },
   {
    "group": "Repo",
-   "name": "Setup script + automated tests (34)",
+   "name": "Setup script + automated tests (38)",
    "status": "built",
    "note": "pytest tests/ ~30 s; no network/model needed"
   }

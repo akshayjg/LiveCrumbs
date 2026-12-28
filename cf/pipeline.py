@@ -2,6 +2,7 @@
 job resumes where it stopped. Video-level files (audio, chat, transcript) are shared by all jobs for
 the same video; job-level files (picks, renders) live in jobs/<job_id>/."""
 import json
+import traceback
 from pathlib import Path
 
 from . import asr, captions, chat, langs, picker, render, source
@@ -52,15 +53,20 @@ def run(job, settings, report, should_stop):
     step("chat", 0, "fetching chat replay")
     hype_file = vdir / f"hype.lag{int(settings.get('chat_reaction_lag_s', 8))}.json"
     hype = read_json(hype_file)
+    chat_note = ""
     if hype is None:
-        chat_file = source.download_chat(info, vdir)
+        try:
+            chat_file = source.download_chat(info, vdir)
+        except Exception:                       # chat only helps the picker; the job can go on without it
+            traceback.print_exc()
+            chat_file, chat_note = None, " (chat replay failed; picked without chat)"
         if chat_file:
             words = list(lang["_app_defaults"].get("hype_words") or []) + list(lang["app"].get("hype_words") or [])
             hype = chat.hype(chat.parse(chat_file), info.get("duration") or source.ffprobe_duration(wav),
                              float(settings.get("chat_reaction_lag_s", 8)), hype_words=words)
-        else:
+            write_json(hype_file, hype)
+        else:                                   # not saved: the replay may appear on YouTube later
             hype = {"messages": 0, "scores": [], "peaks": [], "note": "no chat replay"}
-        write_json(hype_file, hype)
 
     model_id = asr.model_for(lang, settings)
     step("transcribe", 0, f"loading speech model {model_id} (first use downloads it)")
@@ -70,14 +76,14 @@ def run(job, settings, report, should_stop):
     step("pick", 0, "choosing moments")
     picks_file = jdir / "picks.json"
     clips = read_json(picks_file)
-    if clips is None:
+    if not clips:
         clips = picker.pick(transcript, hype, lang, settings, vdir, n=opts.get("clip_count"),
                             extra=opts.get("instructions", ""))
         for c in clips:
             c["hype"] = chat.score_at(hype, c["start"], c["end"])
+        if not clips:                           # raised before saving, so a retry picks again
+            raise RuntimeError("no usable moments found (transcript empty or too short)")
         write_json(picks_file, clips)
-    if not clips:
-        raise RuntimeError("no usable moments found (transcript empty or too short)")
 
     font = langs.font_file(lang)
     render.ensure_font(jdir, font)
@@ -98,7 +104,7 @@ def run(job, settings, report, should_stop):
         render.render_clip(src, offset, c["start"], c["end"], jdir, c["id"], layout, threads)
     if settings.get("delete_audio_after") and wav.exists():
         wav.unlink()
-    report("done", 1, f"{len(clips)} clips ready")
+    report("done", 1, f"{len(clips)} clips ready{chat_note}")
     return clips
 
 

@@ -3,7 +3,7 @@
 #   ruamel.yaml 0.19.1. External: ffmpeg with libass + HarfBuzz on PATH (tested gyan.dev 9.0.1).
 gradio>=6.31
 google-genai>=3.2        # only used when GOOGLE_API_KEY is set
-yt-dlp>=2026.10.26       # YouTube changes often: upgrade this first when downloads break
+yt-dlp[default,deno]>=2026.10.26  # YouTube needs Deno (installed into .venv). Upgrade this first when downloads break
 faster-whisper>=1.2
 ruamel.yaml>=0.18
 # Installed for later phases (search / hybrid / evals): torch (CPU), open_clip_torch, transformers,
