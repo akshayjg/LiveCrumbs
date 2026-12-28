@@ -1,11 +1,12 @@
 """Slower tests that run ffmpeg (about a minute in total). Skipped when ffmpeg is not installed."""
 import json
 import subprocess
+from pathlib import Path
 
 import pytest
 
 from conftest import ffmpeg, make_transcript, needs_ffmpeg, probe_streams
-from cf import asr, captions, langs, picker, pipeline, render, source
+from cf import asr, captions, edit, langs, picker, pipeline, render, source
 
 pytestmark = needs_ffmpeg
 
@@ -111,6 +112,31 @@ def test_cancel_is_noticed_during_audio_download(stream, settings, monkeypatch):
     with pytest.raises(InterruptedError):
         pipeline.run(job, settings, lambda *a, **k: None, lambda: bool(ticks))
     assert ticks == [0]
+
+
+def test_edited_captions_are_rendered_and_the_original_is_kept(stream, settings):
+    job, vdir = _job_with_transcript(stream, settings)
+    clips = pipeline.run(job, settings, lambda *a, **k: None, lambda: False)
+    jdir = pipeline.storage(settings) / "jobs" / "0001_0"
+    job.update(job_dir=str(jdir), video_dir=str(vdir))
+    original = (jdir / "clip_01.mp4").read_bytes()
+    rows, _ = captions.read_ass((jdir / "clip_01.ass").read_text(encoding="utf-8"))
+    rows[0][2] = "ശരിയായ വാക്ക്"
+
+    edit.save(job, "clip_01", rows, "New title", settings)
+    first = pipeline.job_clips(jdir)[0]
+    edit.save(job, "clip_01", [[0, 2, "second edit"]], "", settings)
+    now = pipeline.job_clips(jdir)[0]
+
+    assert "ശരിയായ വാക്ക്" not in (jdir / "clip_01.ass").read_text(encoding="utf-8")
+    assert (jdir / "clip_01.mp4").read_bytes() == original
+    assert first["file"] != now["file"]                         # a new name, so the browser can't show the old video
+    assert not Path(first["file"]).exists()                     # only the original and the latest edit are kept
+    assert captions.read_ass(Path(now["ass"]).read_text(encoding="utf-8")) == ([[0.0, 2.0, "second edit"]], "")
+    assert Path(now["thumb"]).exists()
+    length = clips[0]["end"] - clips[0]["start"]
+    assert float(probe_streams(now["file"])["format"]["duration"]) == pytest.approx(length, abs=0.15)
+    assert pipeline.job_clips(jdir)[1]["file"].endswith("clip_02.mp4")      # the other clip is untouched
 
 
 def test_retry_picks_again_after_no_moments(stream, settings, monkeypatch):

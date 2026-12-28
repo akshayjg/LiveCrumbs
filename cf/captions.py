@@ -49,6 +49,32 @@ def group_lines(words, max_chars=24, max_gap=0.8, max_dur=3.2):
     return lines
 
 
+def _dialogue(rows, duration, title):
+    ev = [f"Dialogue: 1,{ass_time(0)},{ass_time(duration)},Title,,0,0,0,,{esc(title)}"] if title else []
+    return ev + [f"Dialogue: 0,{ass_time(s)},{ass_time(e)},Cap,,0,0,0,,{esc(text)}" for s, e, text in rows]
+
+
+def read_ass(ass):
+    """-> ([[start, end, text], ...], title) from a file made by build_ass."""
+    def seconds(t):
+        h, m, s = t.split(":")
+        return round(int(h) * 3600 + int(m) * 60 + float(s), 2)
+    rows, title = [], ""
+    for line in ass.split("\n"):
+        if line.startswith("Dialogue: "):
+            _, s, e, style, _, _, _, _, _, text = line.split(",", 9)
+            if style == "Title":
+                title = text
+            else:
+                rows.append([seconds(s), seconds(e), text])
+    return rows, title
+
+
+def replace_lines(ass, rows, duration, title):
+    """The same file with new caption lines and title; the styles stay as they are."""
+    return ass.split("Dialogue: ", 1)[0] + "\n".join(_dialogue(rows, duration, title)) + "\n"
+
+
 def build_ass(words, duration, font_family, size=76, max_chars=24, title=None):
     head = [
         "[Script Info]", "ScriptType: v4.00+", "PlayResX: 1080", "PlayResY: 1920", "WrapStyle: 0",
@@ -64,14 +90,12 @@ def build_ass(words, duration, font_family, size=76, max_chars=24, title=None):
         "", "[Events]",
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
     ]
-    ev = []
-    if title:
-        ev.append(f"Dialogue: 1,{ass_time(0)},{ass_time(duration)},Title,,0,0,0,,{esc(title)}")
+    rows = []
     lines = group_lines(words, max_chars)
     for i, line in enumerate(lines):
         s, e = line[0][1], line[-1][2]
         nxt = lines[i + 1][0][1] if i + 1 < len(lines) else duration
         if nxt - e < 0.35:          # close tiny gaps so captions don't flicker
             e = nxt
-        ev.append(f"Dialogue: 0,{ass_time(s)},{ass_time(e)},Cap,,0,0,0,,{esc(' '.join(w[0] for w in line))}")
-    return "\n".join(head + ev) + "\n"
+        rows.append([s, e, " ".join(w[0] for w in line)])
+    return "\n".join(head + _dialogue(rows, duration, title)) + "\n"

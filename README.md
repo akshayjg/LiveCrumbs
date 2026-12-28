@@ -20,6 +20,9 @@ Double-click `run.bat` (or `.venv\Scripts\python app.py`). It opens http://127.0
 - **Gemini:** set the Windows environment variable `GOOGLE_API_KEY`, then restart the app. Without it, an offline picker (chat spikes + dense speech) chooses the clips.
 - **Speech models** download on first use into `<storage>/models/`. The Malayalam model (`smcproject/vegam-whisper-medium-ml-int8`, 785 MB) downloads with the first Malayalam job.
 
+## Fixing captions
+In **Queue & history**, pick a job and click a clip. Its caption lines and title appear in a table under the clips. Change the text or times, then click **Save & re-render clip**. The original clip is kept in the job folder; the edited one is `clip_XX_edit<n>.mp4`, and only the latest edit is kept.
+
 ## How a job runs
 check link (only `was_live` is accepted) → download audio → chat replay → hype curve → transcribe → pick moments → download only those video sections → render 9:16 + captions.
 
@@ -40,6 +43,7 @@ Each stage saves a file. **Retry / resume** after a crash or cancel skips finish
 - `captions.py`: ASS
 - `render.py`: ffmpeg
 - `pipeline.py`
+- `edit.py`: caption editing
 - `jobs.py`
 
 Languages live in `config/languages.yaml`, using the indic-video-toolkit schema plus an `app:` block. Skill scripts can target it with `--config config/languages.yaml`.
@@ -56,7 +60,7 @@ The tests take about 30 s and need no network and no speech model. Test videos a
   - chat replay parsing and hype
   - clip validation
   - Gemini retry and cache (fake client)
-  - captions
+  - captions and caption edits
   - language config
   - quiet-point chunking
   - job queue

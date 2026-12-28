@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from conftest import chat_line, make_transcript
-from cf import asr, captions, chat, langs, picker, source
+from cf import asr, captions, chat, edit, langs, picker, source
 
 
 # --- source: the "finished live streams only" gate ------------------------------------------------------
@@ -282,6 +282,33 @@ def test_build_ass():
     assert "Style: Cap,Noto Sans Malayalam,76" in ass
     assert "Title,,0,0,0,,ഹലോ (x)" in ass
     assert ass.count("Dialogue: 0,") >= 2
+
+
+def test_captions_can_be_read_back_and_replaced():
+    ass = captions.build_ass(captions.clip_words(TR, 0, 10), 10, "Noto Sans Malayalam", size=60, title="ഹലോ, all")
+    rows, title = captions.read_ass(ass)
+    assert title == "ഹലോ, all" and rows[0][0] == 0.0 and rows[0][2].startswith("ഇന്ന്")
+    assert captions.replace_lines(ass, rows, 10, title) == ass  # nothing edited: nothing changes
+    new = captions.replace_lines(ass, [[1.5, 3, "one, two {x}"]], 10, "")
+    assert captions.read_ass(new) == ([[1.5, 3.0, "one, two (x)"]], "")
+    assert "Style: Cap,Noto Sans Malayalam,60" in new           # the look is kept
+
+
+def test_edited_rows_are_cleaned():
+    rows = [["4", 6, " b\r\n b "], [0, 5, "a"], [None, None, ""], [7, 99, "c"], [8, 9, None]]
+    # sorted, blank lines dropped, one caption at a time, nothing past the end of the clip
+    assert edit.clean_rows(rows, 10) == [[0, 4, "a"], [4, 6, "b b"], [7, 10, "c"]]
+
+
+@pytest.mark.parametrize("row", [["x", 2, "a"], [None, 2, "a"], [3, 2, "a"], [-1, 2, "a"], [float("nan"), 2, "a"], [11, 12, "a"]])
+def test_bad_times_name_the_line(row):
+    with pytest.raises(ValueError, match="Line 2"):
+        edit.clean_rows([[0, 1, "ok"], row], 10)
+
+
+def test_two_lines_cannot_start_together():
+    with pytest.raises(ValueError, match="same time"):
+        edit.clean_rows([[1, 2, "a"], [1, 3, "b"]], 10)
 
 
 # --- langs ------------------------------------------------------------------------------------------------

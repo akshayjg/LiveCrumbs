@@ -33,6 +33,7 @@ A local Gradio app. The user pastes a **finished YouTube live stream** link and 
 - `pipeline.py`: each stage writes a file and is skipped if it exists, which is how resume works.
   - Video files are shared in `videos/<id>/`.
   - Job files are in `jobs/<id>_<created>/`.
+- `edit.py`: caption editing. Reads and rewrites the clip's own `.ass`, then renders `clip_XX_edit<n>.*` (a new name, so the browser can't show a cached video). The original files stay as they are.
 - `jobs.py`: SQLite queue plus one worker thread, which keeps Windows awake during a job. Running jobs go back to queued when the worker starts (after the port is taken, so a second copy can't disturb them).
 - Languages: `config/languages.yaml` (indic-video-toolkit schema plus an `app:` block per language).
 
@@ -49,7 +50,7 @@ Slice 1 of 6 is built.
 ## Plan
 `STATUS.json` lists every feature with status `real|synthetic|built|running|todo`. A status pane on the user's laptop reads it, so update it when status changes.
 
-1. **Slice 2, review:** clip review and caption editing; trim silence and filler words.
+1. **Slice 2, review:** caption editing (built); trim silence and filler words.
 2. **Slice 3, outputs:**
    - post text and hashtags; thumbnail maker
    - formats and presets; SRT/VTT export

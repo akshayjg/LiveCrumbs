@@ -5,10 +5,11 @@ import sys
 import time
 import webbrowser
 from datetime import datetime
+from pathlib import Path
 
 import gradio as gr
 
-from cf import jobs, langs, pipeline, settings as cfg
+from cf import captions, edit, jobs, langs, pipeline, settings as cfg
 from cf.asr import fmt
 
 sys.stdout.reconfigure(encoding="utf-8")
@@ -59,23 +60,42 @@ def tick():
     return job_rows(), now_running(), gr.Dropdown(choices=[j["id"] for j in store.list()])
 
 
+def open_clip(job_id, c):
+    """-> player, clip details, and the caption editor's contents (which clip, title, lines)."""
+    if not c:
+        return None, "", None, "", []
+    hype = f" · chat hype x{c['hype']:.1f}" if c.get("hype") else ""
+    md = (f"### {c['title']}\n{fmt(c['start'])} – {fmt(c['end'])} ({c['end'] - c['start']:.0f}s) · score {c['score']}"
+          f"{hype} · picked by `{c.get('picker', '?')}`\n\n{c['reason']}\n\nFile: `{c['file']}`")
+    rows, title = captions.read_ass(Path(c["ass"]).read_text(encoding="utf-8"))
+    return c["file"], md, {"job": int(job_id), "clip": c["id"]}, title, rows
+
+
 def show_job(job_id):
     if job_id is None:
-        return [], [], None, "Pick a job."
+        return [], [], "Pick a job.", *open_clip(None, None)
     j = store.get(int(job_id))
     clips = pipeline.job_clips(j and j["job_dir"])
     gallery = [(c["thumb"] or c["file"], f"{c['id']} · {fmt(c['start'])}-{fmt(c['end'])} · {c['title'][:40]}")
                for c in clips]
     info = f"**{j['title']}** — {j['status']}. {len(clips)} clip(s)." + (f"\n\n{j['message']}" if j["message"] else "")
-    return gallery, clips, (clips[0]["file"] if clips else None), info
+    return gallery, clips, info, *open_clip(job_id, clips[0] if clips else None)
 
 
-def pick_clip(clips, evt: gr.SelectData):
-    c = clips[evt.index]
-    hype = f" · chat hype x{c['hype']:.1f}" if c.get("hype") else ""
-    md = (f"### {c['title']}\n{fmt(c['start'])} – {fmt(c['end'])} ({c['end'] - c['start']:.0f}s) · score {c['score']}"
-          f"{hype} · picked by `{c.get('picker', '?')}`\n\n{c['reason']}\n\nFile: `{c['file']}`")
-    return c["file"], md
+def pick_clip(job_id, clips, evt: gr.SelectData):
+    return open_clip(job_id, clips[evt.index])
+
+
+def save_captions(editing, title, rows):
+    if not editing:
+        raise gr.Error("Pick a clip first.")
+    try:
+        edit.save(store.get(editing["job"]), editing["clip"], rows, title, cfg.load())
+    except Exception as e:          # the table keeps the user's edits, so they can fix the line and save again
+        raise gr.Error(str(e))
+    gallery, clips, info, *_ = show_job(editing["job"])
+    gr.Info("Saved. The clip now has your captions.")
+    return gallery, clips, info, *open_clip(editing["job"], next(c for c in clips if c["id"] == editing["clip"]))
 
 
 def cancel(job_id):
@@ -135,7 +155,7 @@ def build():
             table = gr.Dataframe(job_rows(), headers=["#", "added", "title", "lang", "status", "stage", "message"],
                                  interactive=False, wrap=True, max_height=320)
             with gr.Row():
-                job = gr.Dropdown([j["id"] for j in store.list()], label="Job", allow_custom_value=False)
+                job = gr.Dropdown([j["id"] for j in store.list()], value=None, label="Job", allow_custom_value=False)
                 show = gr.Button("Show clips")
                 cancel_b = gr.Button("Cancel")
                 retry_b = gr.Button("Retry / resume")
@@ -146,9 +166,20 @@ def build():
                 with gr.Column():
                     player = gr.Video(label="Preview", height=420)
                     clip_md = gr.Markdown()
-            show.click(show_job, job, [gallery, clips_state, player, job_info])
-            job.change(show_job, job, [gallery, clips_state, player, job_info])
-            gallery.select(pick_clip, clips_state, [player, clip_md])
+            gr.Markdown("### Edit captions\nDouble-click a cell to change it, then save. Times are seconds from the start of the "
+                        "clip. Use a cell's ⋮ menu to add or delete a line. "
+                        "Save before you open another clip.")
+            editing = gr.State()
+            title_box = gr.Textbox(label="Title on the clip (blank for none)", max_length=120)
+            lines = gr.Dataframe(headers=["start", "end", "text"], datatype=["number", "number", "str"], type="array",
+                                 column_count=3, column_limits=(3, 3), column_widths=["12%", "12%", "76%"], interactive=True, wrap=True,
+                                 label="Caption lines")
+            save_b = gr.Button("Save & re-render clip", variant="primary")
+            clip_view = [player, clip_md, editing, title_box, lines]
+            show.click(show_job, job, [gallery, clips_state, job_info, *clip_view])
+            job.change(show_job, job, [gallery, clips_state, job_info, *clip_view])
+            gallery.select(pick_clip, [job, clips_state], clip_view)
+            save_b.click(save_captions, [editing, title_box, lines], [gallery, clips_state, job_info, *clip_view])
             cancel_b.click(cancel, job, table)
             retry_b.click(retry, job, table)
             gr.Timer(2.0).tick(tick, None, [table, running, job])

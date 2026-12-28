@@ -81,7 +81,8 @@
   {
    "group": "Slice 2: review",
    "name": "Clip review & caption edit",
-   "status": "todo"
+   "status": "synthetic",
+   "note": "tested in a real browser on a generated clip"
   },
   {
    "group": "Slice 2: review",
@@ -160,7 +161,7 @@
   },
   {
    "group": "Repo",
-   "name": "Setup script + automated tests (48)",
+   "name": "Setup script + automated tests (58)",
    "status": "built",
    "note": "pytest tests/ ~30 s; no network/model needed"
   }
