@@ -21,12 +21,12 @@ Double-click `run.bat` (or `.venv\Scripts\python app.py`). It opens http://127.0
 - **Speech models** download on first use into `<storage>/models/`. The Malayalam model (`smcproject/vegam-whisper-medium-ml-int8`, 785 MB) downloads with the first Malayalam job.
 
 ## Fixing captions
-In **Queue & history**, pick a job and click a clip. Its caption lines and title appear in a table under the clips. Change the text or times, then click **Save & re-render clip**. The original clip is kept in the job folder; the edited one is `clip_XX_edit<n>.mp4`, and only the latest edit is kept.
+In **Queue & history**, pick a job and click a clip. Its caption lines and title appear in a table beside the video. Change the text or times, then click **Save & re-render clip**. The original clip is kept in the job folder; the edited one is `clip_XX_edit<n>.mp4`, and only the latest edit is kept.
 
 ## How a job runs
 check link (only `was_live` is accepted) → download audio → chat replay → hype curve → transcribe → pick moments → download only those video sections → render 9:16 + captions.
 
-Each stage saves a file. **Retry / resume** after a crash or cancel skips finished stages.
+Each stage saves a file. **Retry** after a crash or cancel skips finished stages.
 
 | Folder (inside the storage folder) | Contents |
 |---|---|
@@ -35,7 +35,7 @@ Each stage saves a file. **Retry / resume** after a crash or cancel skips finish
 | `app.db` | queue + history |
 
 ## Layout
-`app.py` is the UI. The pipeline lives in `cf/`:
+`app.py` is the UI; its look is in `cf/look.py` (colours) and `assets/app.css` (layout). The pipeline lives in `cf/`:
 - `source.py`: YouTube or local file
 - `asr.py`
 - `chat.py`

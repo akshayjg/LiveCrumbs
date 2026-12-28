@@ -2,6 +2,7 @@
 Run:  .venv\\Scripts\\python app.py      (opens on http://127.0.0.1:7860, this computer only)"""
 import socket
 import sys
+import textwrap
 import time
 import traceback
 import webbrowser
@@ -10,16 +11,20 @@ from pathlib import Path
 
 import gradio as gr
 
-from cf import captions, edit, jobs, langs, pipeline, settings as cfg
+from cf import captions, edit, jobs, langs, look, pipeline, settings as cfg
 from cf.asr import fmt
 
 sys.stdout.reconfigure(encoding="utf-8")
 SETTINGS = cfg.load()
 STORE_DIR = cfg.storage(SETTINGS)
-gr.set_static_paths([str(STORE_DIR)])     # serve clips in place; no copies into Gradio's cache
+gr.set_static_paths([str(STORE_DIR), str(cfg.FONTS_DIR)])     # serve clips in place; no copies into Gradio's cache
 store = jobs.Store(STORE_DIR / "app.db")
 worker = jobs.Worker(store)
-STATUS_ICON = {"queued": "⏳", "running": "⚙️", "done": "✅", "error": "❌", "rejected": "🚫", "cancelled": "⏹"}
+LOOK = {"theme": look.THEME, "css": look.FONTS_CSS, "css_paths": [look.CSS_FILE],
+        "js": "() => document.body.classList.add('dark')"}
+STATUS = {"queued": "Waiting", "done": "Done", "error": "Failed", "rejected": "Not accepted", "cancelled": "Cancelled"}
+STAGES = {"check": "Checking the link", "audio": "Downloading audio", "chat": "Reading the chat",
+          "transcribe": "Transcribing", "pick": "Choosing moments", "video": "Downloading clips", "render": "Making clips"}
 
 
 def picker_note():
@@ -31,34 +36,42 @@ def picker_note():
 
 def add_job(url, lang, count, layout, instructions):
     if not (url or "").strip():
-        return "Paste a link first."
+        gr.Warning("Paste a link first.")
+        return [gr.skip()] * 4
     opts = {"clip_count": int(count), "layout": layout, "instructions": (instructions or "").strip()[:500]}
     jid = store.add(url, lang, opts)
     worker.wake.set()
-    return f"Added job #{jid}. Watch it in **Queue & history**."
+    gr.Info(f"Added job #{jid}.")
+    return "", gr.Tabs(selected="queue"), *tick()
 
 
-def job_rows():
-    rows = []
+def job_choices():
+    """The job list: title on the first line, state and date on the second."""
+    out = []
     for j in store.list():
-        pct = f"{int(j['progress'] * 100)}%" if j["status"] == "running" else ""
-        rows.append([j["id"], datetime.fromtimestamp(j["created"]).strftime("%d %b %H:%M"),
-                     (j["title"] or j["url"])[:70], j["lang"], f"{STATUS_ICON.get(j['status'], '')} {j['status']}",
-                     f"{j['stage']} {pct}".strip(), (j["message"] or "")[:120]])
-    return rows
+        state = STATUS.get(j["status"]) or f"{STAGES.get(j['stage'], 'Starting')} {int(j['progress'] * 100)}%"
+        day = datetime.fromtimestamp(j["created"]).strftime("%d %b, %H:%M")
+        title = " ".join((j["title"] or j["url"]).split()).removeprefix("https://").removeprefix("www.")
+        limit = 32 if title.isascii() else 24           # Indian scripts are wider; cut between words, not inside one
+        title = textwrap.shorten(title, limit, placeholder="…") if " " in title else title[:limit]
+        out.append((f"{title}\n{state} · #{j['id']} · {day}", j["id"]))
+    return out
 
 
 def now_running():
-    if worker.current is None:
-        n = sum(1 for j in store.list() if j["status"] == "queued")
-        return f"Idle. {n} queued." if n else "Idle."
-    j = store.get(worker.current)
-    return f"**#{j['id']}** {j['title'][:60]} — *{j['stage']}* {int(j['progress'] * 100)}% — {j['message']}"
+    j = store.get(worker.current) if worker.current else None
+    if j:
+        return look.progress(j["title"], STAGES.get(j["stage"], "Starting"), j["progress"], j["message"])
+    rows = store.list()
+    waiting = sum(1 for j in rows if j["status"] == "queued")
+    text = f"{waiting} waiting to start" if waiting else "Nothing is running" if rows else \
+        "No jobs yet. Paste a link in Make clips to start one."
+    return f'<p class="lc-quiet">{text}</p>'
 
 
 def tick():
     # update choices only: setting value here could undo a pick the user made between polls
-    return job_rows(), now_running(), gr.Dropdown(choices=[j["id"] for j in store.list()])
+    return now_running(), gr.Radio(choices=job_choices())
 
 
 def open_clip(job_id, c):
@@ -74,13 +87,13 @@ def open_clip(job_id, c):
 
 def show_job(job_id):
     if job_id is None:
-        return [], [], "Pick a job.", *open_clip(None, None)
+        return [], [], "Pick a job to see its clips.", gr.Column(visible=False), *open_clip(None, None)
     j = store.get(int(job_id))
     clips = pipeline.job_clips(j and j["job_dir"])
-    gallery = [(c["thumb"] or c["file"], f"{c['id']} · {fmt(c['start'])}-{fmt(c['end'])} · {c['title'][:40]}")
-               for c in clips]
-    info = f"**{j['title']}** — {j['status']}. {len(clips)} clip(s)." + (f"\n\n{j['message']}" if j["message"] else "")
-    return gallery, clips, info, *open_clip(job_id, clips[0] if clips else None)
+    gallery = [(c["thumb"] or c["file"], f"{n} · {fmt(c['start'])}") for n, c in enumerate(clips, 1)]
+    state = STATUS.get(j["status"], "Running")
+    info = f"### {j['title']}\n" + (j["message"] if j["status"] == "done" else f"{state}. {j['message']}")
+    return gallery, clips, info, gr.Column(visible=bool(clips)), *open_clip(job_id, clips[0] if clips else None)
 
 
 def pick_clip(job_id, clips, evt: gr.SelectData):
@@ -95,23 +108,23 @@ def save_captions(editing, title, rows):
     except Exception as e:          # not gr.Error: that covers the table, and the user needs it to fix the line
         traceback.print_exc()
         gr.Warning(f"Not saved. {e}")
-        return [gr.skip()] * 8
-    gallery, clips, info, *_ = show_job(editing["job"])
+        return [gr.skip()] * 9
+    gallery, clips, info, detail, *_ = show_job(editing["job"])
     gr.Info("Saved. The clip now has your captions.")
-    return gallery, clips, info, *open_clip(editing["job"], next(c for c in clips if c["id"] == editing["clip"]))
+    return gallery, clips, info, detail, *open_clip(editing["job"], next(c for c in clips if c["id"] == editing["clip"]))
 
 
 def cancel(job_id):
     if job_id is not None:
         worker.cancel(int(job_id))
-    return job_rows()
+    return tick()
 
 
 def retry(job_id):
     if job_id is not None:
         store.update(int(job_id), status="queued", message="re-queued (finished stages are reused)")
         worker.wake.set()
-    return job_rows()
+    return tick()
 
 
 SETTING_FIELDS = ["storage_dir", "llm", "gemini_model", "cpu_threads", "asr_model_override", "clip_count", "clip_min_s",
@@ -139,81 +152,94 @@ def build():
     s = cfg.load()
     lang_choices = langs.choices()
     with gr.Blocks(title="LiveCrumbs", analytics_enabled=False) as demo:
-        gr.Markdown("# LiveCrumbs\nFinished YouTube live streams → captioned vertical clips.")
-        note = gr.Markdown(picker_note())
-        with gr.Tab("Make clips"):
-            url = gr.Textbox(label="YouTube link (finished live stream)", placeholder="https://www.youtube.com/watch?v=...")
-            with gr.Row():
-                lang = gr.Dropdown(lang_choices, value=lang_choices[0][1], label="Spoken language")
-                count = gr.Slider(1, 15, value=s["clip_count"], step=1, label="Number of clips")
-                layout = gr.Radio([("Whole frame + blurred fill", "blur"), ("Centre crop", "crop")],
-                                  value=s["layout"], label="9:16 layout")
-            instr = gr.Textbox(label="Extra instructions for the AI picker (optional)", lines=2,
-                               placeholder="e.g. focus on the cooking tips, skip the giveaway part")
-            go = gr.Button("Make clips", variant="primary")
-            added = gr.Markdown()
-            go.click(add_job, [url, lang, count, layout, instr], added)
-        with gr.Tab("Queue & history"):
-            running = gr.Markdown(now_running())
-            table = gr.Dataframe(job_rows(), headers=["#", "added", "title", "lang", "status", "stage", "message"],
-                                 interactive=False, wrap=True, max_height=320)
-            with gr.Row():
-                job = gr.Dropdown([j["id"] for j in store.list()], value=None, label="Job", allow_custom_value=False)
-                show = gr.Button("Show clips")
-                cancel_b = gr.Button("Cancel")
-                retry_b = gr.Button("Retry / resume")
-            job_info = gr.Markdown()
-            clips_state = gr.State([])
-            with gr.Row():
-                gallery = gr.Gallery(label="Clips", columns=4, height=420, allow_preview=False, object_fit="contain")
-                with gr.Column():
-                    player = gr.Video(label="Preview", height=420)
-                    clip_md = gr.Markdown()
-            gr.Markdown("### Edit captions\nDouble-click a cell to change it, then save. Times are seconds from the start of the "
-                        "clip. Use a cell's ⋮ menu to add or delete a line. "
-                        "Save before you open another clip.")
-            editing = gr.State()
-            title_box = gr.Textbox(label="Title on the clip (blank for none)", max_length=120)
-            lines = gr.Dataframe(headers=["start", "end", "text"], datatype=["number", "number", "str"], type="array",
-                                 column_count=3, column_widths=["12%", "12%", "76%"], interactive=True, wrap=True,
-                                 label="Caption lines")
-            save_b = gr.Button("Save & re-render clip", variant="primary")
-            clip_view = [player, clip_md, editing, title_box, lines]
-            show.click(show_job, job, [gallery, clips_state, job_info, *clip_view])
-            job.change(show_job, job, [gallery, clips_state, job_info, *clip_view])
-            gallery.select(pick_clip, [job, clips_state], clip_view)
-            save_b.click(save_captions, [editing, title_box, lines], [gallery, clips_state, job_info, *clip_view])
-            cancel_b.click(cancel, job, table)
-            retry_b.click(retry, job, table)
-            gr.Timer(2.0).tick(tick, None, [table, running, job])
-        with gr.Tab("Settings"):
-            gr.Markdown("Gemini key is read from the `GOOGLE_API_KEY` environment variable only. "
-                        f"Key visible to this app: **{'yes' if cfg.gemini_key_present() else 'no'}**.")
-            f = {}
-            f["storage_dir"] = gr.Textbox(s["storage_dir"], label="Storage folder (needs free space; restart after change)")
-            with gr.Row():
-                f["llm"] = gr.Radio(["auto", "gemini", "offline"], value=s["llm"], label="Clip picker")
-                f["gemini_model"] = gr.Textbox(s["gemini_model"], label="Gemini model id")
-                f["cpu_threads"] = gr.Slider(1, 12, value=s["cpu_threads"], step=1, label="CPU threads")
-            with gr.Row():
-                f["asr_model_override"] = gr.Textbox(s["asr_model_override"], label="Speech model override (blank = per language)")
-                f["clip_count"] = gr.Number(s["clip_count"], label="Default clip count", precision=0)
-                f["clip_min_s"] = gr.Number(s["clip_min_s"], label="Min clip seconds", precision=0)
-                f["clip_max_s"] = gr.Number(s["clip_max_s"], label="Max clip seconds", precision=0)
-            with gr.Row():
-                f["section_pad_s"] = gr.Number(s["section_pad_s"], label="Download padding (s)")
-                f["video_max_height"] = gr.Dropdown([480, 720, 1080], value=s["video_max_height"], label="Max video height")
-                f["layout"] = gr.Radio(["blur", "crop"], value=s["layout"], label="Default layout")
-                f["caption_size"] = gr.Number(s["caption_size"], label="Caption size", precision=0)
-                f["caption_max_chars"] = gr.Number(s["caption_max_chars"], label="Max characters per caption line", precision=0)
-            with gr.Row():
-                f["show_title"] = gr.Checkbox(s["show_title"], label="Show hook title on clip")
-                f["chat_reaction_lag_s"] = gr.Number(s["chat_reaction_lag_s"], label="Chat reaction lag (s)")
-                f["allow_local_files"] = gr.Checkbox(s["allow_local_files"], label="Allow local video files (testing)")
-                f["delete_audio_after"] = gr.Checkbox(s["delete_audio_after"], label="Delete stream audio after a job")
-            save = gr.Button("Save settings", variant="primary")
-            saved = gr.Markdown()
-            save.click(save_settings, [f[k] for k in SETTING_FIELDS], [saved, note])
+        gr.HTML(look.HEADER)
+        with gr.Tabs() as tabs:
+            with gr.Tab("Make clips", id="make"), gr.Column(elem_classes="lc-make"):
+                url = gr.Textbox(label="Link to a finished YouTube live stream", elem_id="lc-url", max_lines=1,
+                                 placeholder="https://www.youtube.com/watch?v=...")
+                with gr.Row():
+                    lang = gr.Dropdown(lang_choices, value=lang_choices[0][1], label="Spoken language")
+                    count = gr.Slider(1, 15, value=s["clip_count"], step=1, label="Number of clips")
+                layout = gr.Radio([("Whole frame, blurred edges", "blur"), ("Fill the screen, sides cut off", "crop")],
+                                  value=s["layout"], label="How the video fits the tall frame")
+                with gr.Accordion("Instructions for the AI picker", open=False):
+                    instr = gr.Textbox(show_label=False, lines=2, container=False,
+                                       placeholder="e.g. focus on the cooking tips, skip the giveaway part")
+                go = gr.Button("Make clips", variant="primary")
+                note = gr.Markdown(picker_note(), elem_classes="lc-quiet")
+            with gr.Tab("Queue & history", id="queue"), gr.Row(elem_classes="lc-work"):
+                with gr.Column(scale=1, min_width=300):
+                    running = gr.HTML(now_running())
+                    job = gr.Radio(job_choices(), value=None, label="Jobs", elem_id="lc-jobs")
+                    with gr.Row():
+                        cancel_b = gr.Button("Cancel", size="md", min_width=70)
+                        retry_b = gr.Button("Retry", size="md", min_width=70)
+                        show = gr.Button("Refresh", size="md", min_width=70)
+                with gr.Column(scale=3, min_width=300):
+                    job_info = gr.Markdown("Pick a job to see its clips.")
+                    clips_state, editing = gr.State([]), gr.State()
+                    with gr.Column(visible=False) as detail:
+                        gallery = gr.Gallery(show_label=False, columns=6, height="auto", allow_preview=False,
+                                             object_fit="cover", fit_columns=False, buttons=[], elem_id="lc-clips")
+                        with gr.Row():
+                            with gr.Column(scale=2, min_width=260):
+                                player = gr.Video(show_label=False, height=520, elem_id="lc-player")
+                            with gr.Column(scale=3, min_width=300):
+                                title_box = gr.Textbox(label="Title on the clip (blank for none)", max_length=120)
+                                lines = gr.Dataframe(headers=["start", "end", "text"], datatype=["number", "number", "str"],
+                                                     type="array", column_count=3, column_widths=["16%", "16%", "68%"],
+                                                     interactive=True, wrap=True, label="Captions", max_height=350, buttons=[])
+                                gr.Markdown("Double-click to change a cell. Times are seconds into the clip. The ⋮ menu adds or "
+                                            "deletes a line. Save before you open another clip.", elem_classes="lc-quiet")
+                                save_b = gr.Button("Save & re-render clip", variant="primary")
+                        with gr.Accordion("About this clip", open=False):
+                            clip_md = gr.Markdown()
+            with gr.Tab("Settings", id="settings"), gr.Column(elem_classes="lc-make"):
+                f = {}
+                gr.Markdown("### New clips")
+                with gr.Row():
+                    f["clip_count"] = gr.Number(s["clip_count"], label="How many", precision=0)
+                    f["clip_min_s"] = gr.Number(s["clip_min_s"], label="Shortest (seconds)", precision=0)
+                    f["clip_max_s"] = gr.Number(s["clip_max_s"], label="Longest (seconds)", precision=0)
+                f["layout"] = gr.Radio([("Whole frame, blurred edges", "blur"), ("Fill the screen, sides cut off", "crop")],
+                                       value=s["layout"], label="How the video fits the tall frame")
+                gr.Markdown("### Captions")
+                with gr.Row():
+                    f["caption_size"] = gr.Number(s["caption_size"], label="Text size", precision=0)
+                    f["caption_max_chars"] = gr.Number(s["caption_max_chars"], label="Most characters per line", precision=0)
+                f["show_title"] = gr.Checkbox(s["show_title"], label="Show the title on the clip")
+                gr.Markdown("### Choosing moments")
+                f["llm"] = gr.Radio([("Gemini if a key is set", "auto"), ("Always Gemini", "gemini"), ("Offline", "offline")],
+                                    value=s["llm"], label="Clip picker")
+                gr.Markdown("The Gemini key is read only from the `GOOGLE_API_KEY` environment variable. "
+                            f"Key found: **{'yes' if cfg.gemini_key_present() else 'no'}**.", elem_classes="lc-quiet")
+                gr.Markdown("### Storage")
+                f["storage_dir"] = gr.Textbox(s["storage_dir"], label="Folder for videos and clips (restart after changing it)",
+                                               max_lines=1)
+                f["delete_audio_after"] = gr.Checkbox(s["delete_audio_after"], label="Delete the stream's audio after a job")
+                with gr.Accordion("Advanced", open=False):
+                    with gr.Row():
+                        f["gemini_model"] = gr.Textbox(s["gemini_model"], label="Gemini model id")
+                        f["asr_model_override"] = gr.Textbox(s["asr_model_override"], label="Speech model (blank: per language)")
+                    with gr.Row():
+                        f["cpu_threads"] = gr.Slider(1, 12, value=s["cpu_threads"], step=1, label="CPU threads")
+                        f["video_max_height"] = gr.Dropdown([480, 720, 1080], value=s["video_max_height"], label="Max video height")
+                    with gr.Row():
+                        f["section_pad_s"] = gr.Number(s["section_pad_s"], label="Download padding (s)")
+                        f["chat_reaction_lag_s"] = gr.Number(s["chat_reaction_lag_s"], label="Chat reaction lag (s)")
+                    f["allow_local_files"] = gr.Checkbox(s["allow_local_files"], label="Allow local video files (testing)")
+                save = gr.Button("Save settings", variant="primary")
+                saved = gr.Markdown()
+        go.click(add_job, [url, lang, count, layout, instr], [url, tabs, running, job])
+        job_view = [gallery, clips_state, job_info, detail, player, clip_md, editing, title_box, lines]
+        show.click(show_job, job, job_view)
+        job.change(show_job, job, job_view)
+        gallery.select(pick_clip, [job, clips_state], [player, clip_md, editing, title_box, lines])
+        save_b.click(save_captions, [editing, title_box, lines], job_view)
+        cancel_b.click(cancel, job, [running, job])
+        retry_b.click(retry, job, [running, job])
+        gr.Timer(2.0).tick(tick, None, [running, job], show_progress="hidden")
+        save.click(save_settings, [f[k] for k in SETTING_FIELDS], [saved, note])
     return demo
 
 
@@ -222,7 +248,7 @@ if __name__ == "__main__":
     demo = build()
     try:
         demo.launch(server_name="127.0.0.1", server_port=7860, share=False, inbrowser=show,
-                    allowed_paths=[str(STORE_DIR)], footer_links=[], prevent_thread_lock=True)
+                    allowed_paths=[str(STORE_DIR)], footer_links=[], prevent_thread_lock=True, **LOOK)
     except OSError:
         try:
             socket.create_connection(("127.0.0.1", 7860), timeout=2).close()

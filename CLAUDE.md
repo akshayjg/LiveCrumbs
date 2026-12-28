@@ -24,6 +24,7 @@ A local Gradio app. The user pastes a **finished YouTube live stream** link and 
 - **Writing for the user:** plain, short language. They aren't a developer by trade.
 
 ## Code map (`cf/`)
+- `look.py` + `assets/app.css`: the look, taken from the README banner (night blue, orange, sound bars). Always dark. The user wants it as simple and smooth as a good iPhone app, but not Apple-looking. No outside fonts or files.
 - `source.py`: yt-dlp gate, audio, chat replay, section-only video downloads.
 - `asr.py`: faster-whisper on CPU int8. ~10-min chunks cut at quiet points, with a checkpoint after each chunk.
 - `chat.py`: hype curve from the chat replay. Message rate is shifted back by the reaction lag and divided by a rolling median.
