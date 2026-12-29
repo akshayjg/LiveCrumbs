@@ -1,6 +1,6 @@
 # LiveCrumbs: notes for Claude
 
-A local web app: a small FastAPI server and a plain HTML/CSS/JS page, with no build step. The user pastes a **finished YouTube live stream** link and gets captioned 9:16 clips. Malayalam is the main language; Hindi and Tamil are configured. One user, running on Windows. See README.md for setup, how a job runs and the folder layout.
+A local web app: a small FastAPI server and a plain HTML/CSS/JS page, with no build step. The user pastes a **finished YouTube live stream** link and gets captioned 9:16 clips. Malayalam is the main language; Hindi, Tamil, English, Telugu, Kannada, Bengali, Marathi and Gujarati are configured but their speech models have never been run. One user, running on Windows. See README.md for setup, how a job runs and the folder layout.
 
 ## Commands
 - Run the app: `run.bat` (opens http://127.0.0.1:7860).

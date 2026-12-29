@@ -2,7 +2,7 @@
 
 # LiveCrumbs
 
-Paste a **finished YouTube live stream** link → get captioned 9:16 clips. Malayalam first; Hindi and Tamil pre-configured.
+Paste a **finished YouTube live stream** link → get captioned 9:16 clips. Malayalam first; also set up for Hindi, Tamil, English, Telugu, Kannada, Bengali, Marathi and Gujarati.
 
 ## Setup (once)
 Needs Windows, **Python 3.11 or 3.12** and **ffmpeg with libass** (the gyan.dev build has it):
@@ -18,7 +18,18 @@ Leave 15-20 GB free on the storage drive: a 1 h stream needs about 115 MB of aud
 Double-click `run.bat` (or `.venv\Scripts\python app.py`). It opens http://127.0.0.1:7860, which is reachable only from this computer.
 
 - **Gemini:** set the Windows environment variable `GOOGLE_API_KEY`, then restart the app. Without it, an offline picker (chat spikes + dense speech) chooses the clips.
-- **Speech models** download on first use into `<storage>/models/`. The Malayalam model (`smcproject/vegam-whisper-medium-ml-int8`, 785 MB) downloads with the first Malayalam job.
+- **Speech models** download on first use into `<storage>/models/`. Each one downloads with the first job in its language, never before. Accuracy is untested for all of them.
+
+  | Language | Speech model | Download |
+  |---|---|---|
+  | Malayalam | `smcproject/vegam-whisper-medium-ml-int8` | 785 MB |
+  | Hindi | `collabora/faster-whisper-small-hindi` | 484 MB |
+  | Tamil, English | `small` | 486 MB |
+  | Telugu | `ukta-app/whisper-telugu-ct2` | 253 MB |
+  | Kannada | `ukta-app/whisper-kannada-ct2` | 253 MB |
+  | Bengali | `SayedShaun/bengali-whisper-medium-ct2` | 778 MB |
+  | Marathi | `HundredKicks/faster-whisper-IndicWhisper-Medium-Marathi` | 1531 MB |
+  | Gujarati | `ukta-app/whisper-gujarati-ct2` | 253 MB |
 
 ## Fixing captions
 Open a stream and pick a clip, from the pictures or from the marked parts of the timeline. Its captions are beside the video: change the text or times, then click **Update video**. Unsaved changes are kept while you look at other clips, but not when you close or reload the page. The original clip is kept in the job folder; the edited one is `clip_XX_edit<n>.mp4`, and only the latest edit is kept.

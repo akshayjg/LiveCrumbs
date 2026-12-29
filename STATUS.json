@@ -47,6 +47,12 @@
   },
   {
    "group": "Core (slice 1)",
+   "name": "Speech models for the other 8 languages",
+   "status": "built",
+   "note": "configured only; each downloads on its first job; never run"
+  },
+  {
+   "group": "Core (slice 1)",
    "name": "Offline clip picker",
    "status": "synthetic"
   },
@@ -161,7 +167,7 @@
   },
   {
    "group": "Repo",
-   "name": "Setup script + automated tests (73)",
+   "name": "Setup script + automated tests (88)",
    "status": "built",
    "note": "pytest tests/ ~30 s; no network/model needed"
   }

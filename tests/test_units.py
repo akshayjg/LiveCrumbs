@@ -317,7 +317,7 @@ def test_two_lines_cannot_start_together():
 
 
 # --- langs ------------------------------------------------------------------------------------------------
-@pytest.mark.parametrize("code", ["ml", "hi", "ta"])
+@pytest.mark.parametrize("code", ["ml", "hi", "ta", "en", "te", "kn", "bn", "mr", "gu"])
 def test_language_config(code):
     lang = langs.get(code)
     assert lang["app"]["asr_model"] and lang["whisper_code"]

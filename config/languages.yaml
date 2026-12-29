@@ -238,6 +238,218 @@ languages:
       asr_note: multilingual Whisper small via faster-whisper (Systran/faster-whisper-small) [size unverified]
       hype_words: []
       profanity: []
+
+  en:
+    name: English
+    native_name: "English"
+    iso_639_1: en
+    iso_639_3: eng
+    whisper_code: en
+    script: Latin
+    unicode_ranges: ["0000-024F"]
+    caption_font:
+      family: Noto Sans Tamil   # also has the Latin letters; libass can't use the Anek file
+      source: https://github.com/google/fonts/tree/main/ofl/notosanstamil
+      license: OFL-1.1
+    render_sample: "Hello, world! It's 100% real — “quotes” & café"
+    normalization:
+      unicode_form: NFC
+      char_map: []
+    asr_candidates:   # sizes and licences from the Hub API; none of these has been run here
+    - {id: Systran/faster-whisper-small, backend: faster-whisper, format: ctranslate2, license: mit, gated: false, download_mb: 486, verified: 2026-12-29}
+    clip_instructions: >-
+      Transcript is English. Judge hooks
+      by meaning. Prefer self-contained moments: punchlines, strong opinions,
+      practical tips, emotional peaks. Write hook_title in English.
+    quality:
+      tier: untested
+      asr: {status: untested}
+      search: {status: untested, best_query_form: null}
+      render: {status: untested}
+      history: []
+    app:
+      asr_model: small
+      asr_note: 486 MB multilingual Whisper small (Systran/faster-whisper-small), the same files as Tamil
+      hype_words: []
+      profanity: []
+
+  te:
+    name: Telugu
+    native_name: "తెలుగు"
+    iso_639_1: te
+    iso_639_3: tel
+    whisper_code: te
+    script: Telugu
+    unicode_ranges: ["0C00-0C7F"]
+    caption_font:
+      family: Noto Sans Telugu
+      source: https://github.com/google/fonts/tree/main/ofl/notosanstelugu
+      license: OFL-1.1
+    render_sample: "క్షమించండి జ్ఞానం శ్రీ స్త్రీ కొ కో కౌ — తెలుగు"
+    normalization:
+      unicode_form: NFC
+      char_map: []
+    asr_candidates:   # sizes and licences from the Hub API; none of these has been run here
+    - {id: ukta-app/whisper-telugu-ct2, backend: faster-whisper, format: ctranslate2, license: apache-2.0, gated: false, download_mb: 253, verified: 2026-12-29}
+    - {id: kavithajohn/whisper-telugu-medium-ct2, backend: faster-whisper, format: ctranslate2, license: apache-2.0, gated: false, download_mb: 1532, verified: 2026-12-29}
+    clip_instructions: >-
+      Transcript is Telugu, often code-mixed with English (Tenglish). Judge hooks
+      by meaning. Prefer self-contained moments: punchlines, strong opinions,
+      practical tips, emotional peaks. Write hook_title in Telugu script; keep
+      English words the speaker used in Latin script. Do not translate names.
+    quality:
+      tier: untested
+      asr: {status: untested}
+      search: {status: untested, best_query_form: null}
+      render: {status: untested}
+      history: []
+    app:
+      asr_model: ukta-app/whisper-telugu-ct2
+      asr_note: 253 MB Telugu fine-tune (int8 of vasista22/whisper-telugu-small)
+      hype_words: []
+      profanity: []
+
+  kn:
+    name: Kannada
+    native_name: "ಕನ್ನಡ"
+    iso_639_1: kn
+    iso_639_3: kan
+    whisper_code: kn
+    script: Kannada
+    unicode_ranges: ["0C80-0CFF"]
+    caption_font:
+      family: Noto Sans Kannada
+      source: https://github.com/google/fonts/tree/main/ofl/notosanskannada
+      license: OFL-1.1
+    render_sample: "ಕ್ಷಮಿಸಿ ಜ್ಞಾನ ಶ್ರೀ ಸ್ತ್ರೀ ಕೊ ಕೋ ಕೌ — ಕನ್ನಡ"
+    normalization:
+      unicode_form: NFC
+      char_map: []
+    asr_candidates:   # sizes and licences from the Hub API; none of these has been run here
+    - {id: ukta-app/whisper-kannada-ct2, backend: faster-whisper, format: ctranslate2, license: apache-2.0, gated: false, download_mb: 253, verified: 2026-12-29}
+    - {id: mohankumars26/whisper-kannada-medium-ct2, backend: faster-whisper, format: ctranslate2, license: apache-2.0, gated: false, download_mb: 778, verified: 2026-12-29}
+    clip_instructions: >-
+      Transcript is Kannada, often code-mixed with English (Kanglish). Judge hooks
+      by meaning. Prefer self-contained moments: punchlines, strong opinions,
+      practical tips, emotional peaks. Write hook_title in Kannada script; keep
+      English words the speaker used in Latin script. Do not translate names.
+    quality:
+      tier: untested
+      asr: {status: untested}
+      search: {status: untested, best_query_form: null}
+      render: {status: untested}
+      history: []
+    app:
+      asr_model: ukta-app/whisper-kannada-ct2
+      asr_note: 253 MB Kannada fine-tune (int8 of vasista22/whisper-kannada-small)
+      hype_words: []
+      profanity: []
+
+  bn:
+    name: Bengali
+    native_name: "বাংলা"
+    iso_639_1: bn
+    iso_639_3: ben
+    whisper_code: bn
+    script: Bengali
+    unicode_ranges: ["0980-09FF"]
+    caption_font:
+      family: Noto Sans Bengali
+      source: https://github.com/google/fonts/tree/main/ofl/notosansbengali
+      license: OFL-1.1
+    render_sample: "ক্ষমা জ্ঞান শ্রী স্ত্রী কর্ক কো কৌ — বাংলা"
+    normalization:
+      unicode_form: NFC
+      char_map: []
+    asr_candidates:   # sizes and licences from the Hub API; none of these has been run here
+    - {id: SayedShaun/bengali-whisper-medium-ct2, backend: faster-whisper, format: ctranslate2, license: apache-2.0, gated: false, download_mb: 778, verified: 2026-12-29}
+    clip_instructions: >-
+      Transcript is Bengali, often code-mixed with English (Benglish). Judge hooks
+      by meaning. Prefer self-contained moments: punchlines, strong opinions,
+      practical tips, emotional peaks. Write hook_title in Bengali script; keep
+      English words the speaker used in Latin script. Do not translate names.
+    quality:
+      tier: untested
+      asr: {status: untested}
+      search: {status: untested, best_query_form: null}
+      render: {status: untested}
+      history: []
+    app:
+      asr_model: SayedShaun/bengali-whisper-medium-ct2
+      asr_note: 778 MB Bengali fine-tune (int8, by tugstugi); writes no punctuation
+      hype_words: []
+      profanity: []
+
+  mr:
+    name: Marathi
+    native_name: "मराठी"
+    iso_639_1: mr
+    iso_639_3: mar
+    whisper_code: mr
+    script: Devanagari
+    unicode_ranges: ["0900-097F", "A8E0-A8FF"]
+    caption_font:
+      family: Noto Sans Devanagari
+      source: https://github.com/google/fonts/tree/main/ofl/notosansdevanagari
+      license: OFL-1.1
+    render_sample: "क्षमा ज्ञान श्री स्त्री ळ ऱ्हास — मराठी"
+    normalization:
+      unicode_form: NFC
+      char_map: []
+    asr_candidates:   # sizes and licences from the Hub API; none of these has been run here
+    - {id: HundredKicks/faster-whisper-IndicWhisper-Medium-Marathi, backend: faster-whisper, format: ctranslate2, license: mit, gated: false, download_mb: 1531, verified: 2026-12-29}
+    clip_instructions: >-
+      Transcript is Marathi, often code-mixed with English. Judge hooks
+      by meaning. Prefer self-contained moments: punchlines, strong opinions,
+      practical tips, emotional peaks. Write hook_title in Devanagari; keep
+      English words the speaker used in Latin script. Do not translate names.
+    quality:
+      tier: untested
+      asr: {status: untested}
+      search: {status: untested, best_query_form: null}
+      render: {status: untested}
+      history: []
+    app:
+      asr_model: HundredKicks/faster-whisper-IndicWhisper-Medium-Marathi
+      asr_note: 1531 MB Marathi fine-tune of Whisper medium
+      hype_words: []
+      profanity: []
+
+  gu:
+    name: Gujarati
+    native_name: "ગુજરાતી"
+    iso_639_1: gu
+    iso_639_3: guj
+    whisper_code: gu
+    script: Gujarati
+    unicode_ranges: ["0A80-0AFF"]
+    caption_font:
+      family: Noto Sans Gujarati
+      source: https://github.com/google/fonts/tree/main/ofl/notosansgujarati
+      license: OFL-1.1
+    render_sample: "ક્ષમા જ્ઞાન શ્રી સ્ત્રી કર્ક કો કૌ — ગુજરાતી"
+    normalization:
+      unicode_form: NFC
+      char_map: []
+    asr_candidates:   # sizes and licences from the Hub API; none of these has been run here
+    - {id: ukta-app/whisper-gujarati-ct2, backend: faster-whisper, format: ctranslate2, license: apache-2.0, gated: false, download_mb: 253, verified: 2026-12-29}
+    clip_instructions: >-
+      Transcript is Gujarati, often code-mixed with English. Judge hooks
+      by meaning. Prefer self-contained moments: punchlines, strong opinions,
+      practical tips, emotional peaks. Write hook_title in Gujarati script; keep
+      English words the speaker used in Latin script. Do not translate names.
+    quality:
+      tier: untested
+      asr: {status: untested}
+      search: {status: untested, best_query_form: null}
+      render: {status: untested}
+      history: []
+    app:
+      asr_model: ukta-app/whisper-gujarati-ct2
+      asr_note: 253 MB Gujarati fine-tune (int8 of vasista22/whisper-gujarati-small)
+      hype_words: []
+      profanity: []
+
 app_defaults:
   hype_words:
   - 😂

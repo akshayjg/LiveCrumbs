@@ -61,9 +61,40 @@ function progressLine() {
   el.set = (f, label) => { el.ariaValueNow = Math.round(f * 100); el.ariaLabel = label; fill.style.width = f * 100 + "%"; };
   return el;
 }
-const LAYOUTS = [["blur", "Whole frame"], ["crop", "Fill the screen"]];
+const LAYOUTS = [["blur", "Whole frame", "Nothing is cut off"], ["crop", "Fill the screen", "The sides are cut off"]];
 function select(id, label, options, value) {
-  return h("select", { id, ariaLabel: label, title: label }, options.map(([v, text]) => h("option", { value: v, selected: v === value }, text)));
+  const el = h("select", { id, ariaLabel: label, title: label,
+    onmousedown: e => { if (e.button) return; e.preventDefault(); const open = el.style.anchorName; el.focus(); if (!open) openMenu(el, label); },
+    onkeydown: e => { if (["Enter", " ", "ArrowDown", "ArrowUp"].includes(e.key)) { e.preventDefault(); openMenu(el, label); } } },
+    options.map(([v, text, hint]) => h("option", { value: v, selected: v === value, "data-hint": hint }, text)));
+  return el;
+}
+// Firefox can't style the list of a <select>, so the page draws its own. The <select> still holds the value.
+function openMenu(sel, label) {
+  const options = [...sel.options], pictures = options.some(o => o.dataset.hint);
+  let at = sel.selectedIndex, typed = "", typedAt = 0;
+  const close = () => { if (!menu.isConnected) return; menu.onblur = null; const back = document.activeElement === menu; menu.remove(); sel.style.anchorName = ""; if (back) sel.focus(); };
+  const choose = i => { close(); if (i !== sel.selectedIndex) { sel.selectedIndex = i; sel.dispatchEvent(new Event("change", { bubbles: true })); } };
+  const go = i => { at = Math.max(0, Math.min(items.length - 1, i)); items.forEach((el, n) => el.classList.toggle("at", n === at)); menu.setAttribute("aria-activedescendant", items[at].id); };
+  const items = options.map((o, i) => h("div", { id: `choice-${i}`, role: "option", "aria-selected": String(i === sel.selectedIndex), onclick: () => choose(i), onmousemove: () => i !== at && go(i) },
+    pictures && h("span", { className: "sample " + o.value, ariaHidden: "true" }, h("img", { src: "/web/sample.svg", alt: "" }), h("img", { src: "/web/sample.svg", alt: "" }), h("b", {}, "Your captions")),
+    h("span", {}, o.text, o.dataset.hint && h("small", {}, o.dataset.hint))));
+  const menu = h("div", { className: "menu" + (pictures ? " pictures" : ""), role: "listbox", tabIndex: -1, popover: "manual", "aria-label": label, onmousedown: e => e.preventDefault(), onkeydown: e => {
+    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+    if (step) go(at + step);
+    else if (e.key === "Home") go(0);
+    else if (e.key === "End") go(items.length - 1);
+    else if (e.key === "Enter" || (e.key === " " && !typed)) choose(at);
+    else if (e.key === "Escape") close();
+    else if (e.key === "Tab") return close();
+    else if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      typed = (e.timeStamp - typedAt < 700 ? typed : "") + e.key.toLowerCase(); typedAt = e.timeStamp;
+      const hit = options.findIndex(o => o.text.toLowerCase().startsWith(typed)); if (hit >= 0) go(hit);
+    } else return;
+    e.preventDefault(); items[at].scrollIntoView({ block: "nearest" });
+  } }, items);
+  sel.style.anchorName = "--menu"; document.body.append(menu); menu.showPopover(); menu.focus({ preventScroll: true }); menu.onblur = close;
+  go(at); items[at].scrollIntoView({ block: "nearest" });
 }
 
 // ---------- home: the link and the streams ----------
@@ -83,11 +114,11 @@ function home() {
   }); } },
     h("h1", {}, h("label", { htmlFor: "url" }, "Paste a finished live stream")),
     h("div", { className: "linkbox" }, url, go),
-    h("div", { className: "options" }, lang, count, layout, state.gemini ? extra : ""));
+    h("div", { className: "options" }, lang, count, layout, state.gemini ? extra : ""),
+    h("p", { className: "quiet-text" }, "One hour of video can take about three hours, because all the work is done on your computer. A faster computer finishes sooner."));
   const list = h("div", { className: "streams" }), rows = new Map();
   $main.replaceChildren(form, h("section", { ariaLabel: "Your streams" }, list));
   const update = () => {
-    if (!state.jobs.length) return list.replaceChildren(h("p", { className: "quiet-text" }, "One hour of stream takes about three hours to turn into clips."));
     for (const j of state.jobs) if (!rows.has(j.id)) rows.set(j.id, streamRow());
     const els = state.jobs.map(j => { const r = rows.get(j.id); r.set(j); return r; });
     if (els.some((e, i) => list.children[i] !== e) || list.children.length !== els.length) list.replaceChildren(...els);

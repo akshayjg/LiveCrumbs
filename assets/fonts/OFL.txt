@@ -2,6 +2,10 @@ AnekLatin.ttf, AnekMalayalam.ttf: Copyright 2021 The Anek Project Authors (https
 NotoSansMalayalam.ttf:  Copyright 2022 The Noto Project Authors (https://github.com/notofonts/malayalam)
 NotoSansDevanagari.ttf: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/devanagari)
 NotoSansTamil.ttf:      Copyright 2022 The Noto Project Authors (https://github.com/notofonts/tamil)
+NotoSansTelugu.ttf:     Copyright 2022 The Noto Project Authors (https://github.com/notofonts/telugu)
+NotoSansKannada.ttf:    Copyright 2022 The Noto Project Authors (https://github.com/notofonts/kannada)
+NotoSansBengali.ttf:    Copyright 2022 The Noto Project Authors (https://github.com/notofonts/bengali)
+NotoSansGujarati.ttf:   Copyright 2022 The Noto Project Authors (https://github.com/notofonts/gujarati)
 (copyright lines read from each font's name table)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.

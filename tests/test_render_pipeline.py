@@ -19,6 +19,21 @@ def _brightness(video, t, cwd):
     return out[0]
 
 
+@pytest.mark.parametrize("code", [c for _, c in langs.choices()])
+def test_captions_use_the_configured_font(code, tmp_path):
+    """libass quietly falls back to Arial when it can't match the font family."""
+    lang = langs.get(code)
+    font = langs.font_file(lang)
+    render.ensure_font(tmp_path, font)
+    (tmp_path / "c.ass").write_text(captions.build_ass([(lang["native_name"], 0, 1)], 1, lang["caption_font"]["family"]),
+                                    encoding="utf-8")
+    log = subprocess.run(["ffmpeg", "-hide_banner", "-f", "lavfi", "-i", "color=s=108x192:d=0.1", "-vf",
+                          "subtitles=c.ass:fontsdir=fonts", "-f", "null", "-"], cwd=tmp_path, capture_output=True,
+                         text=True, encoding="utf-8", errors="replace").stderr
+    picked = [line.split("->")[1] for line in log.splitlines() if "fontselect:" in line]
+    assert picked and all(font.stem in p for p in picked), log
+
+
 def test_cut_is_frame_accurate(tmp_path):
     """Source is black for 10 s then white. A clip from 7.3 s (not a keyframe) must turn white at 2.7 s."""
     src = tmp_path / "bw.mp4"
