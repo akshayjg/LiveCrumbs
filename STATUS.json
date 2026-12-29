@@ -1,6 +1,6 @@
 {
  "phase": "Slice 1 of 6: link → captioned clips",
- "now": "Audit fixes committed, not pushed yet. Waiting for the real-stream test on the other PC.",
+ "now": "Audit fixes pushed to GitHub and the app rebuilt. Waiting for the real-stream test on the other PC.",
  "eta": "Per stream on CPU: ~3 h of processing per 1 h of stream (measured). Slice 1 done apart from real-stream tests.",
  "updated": "2026-12-29 15:10",
  "features": [
