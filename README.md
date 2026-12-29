@@ -4,6 +4,8 @@
 
 Paste a **finished YouTube live stream** link → get captioned 9:16 clips. Malayalam first; also set up for Hindi, Tamil, English, Telugu, Kannada, Bengali, Marathi and Gujarati.
 
+It works without any key. With a [free Gemini key](#get-a-free-gemini-key), Google's Gemini reads the transcript and picks the moments.
+
 ## Two ways to use it
 Both are the same LiveCrumbs, and both do all the work on your own computer.
 
@@ -26,13 +28,14 @@ winget install Python.Python.3.11
 winget install Gyan.FFmpeg
 setup.bat
 ```
-`setup.bat` creates `.venv`, installs `requirements.txt` and checks that ffmpeg can burn in captions. It is safe to run again.
+`setup.bat` creates `.venv`, installs `requirements.txt` and checks that ffmpeg can burn in captions. Run it again to update LiveCrumbs' packages: if YouTube downloads stop working, do this first.
+Don't move or rename this folder after the first use. The settings and the list of streams store its full path, so your history would seem to be gone.
 Leave 15-20 GB free on the storage drive: a 1 h stream needs about 115 MB of audio, plus the speech model and the clips.
 
 ## Run the web app
 Double-click `run.bat` (or `.venv\Scripts\python app.py`). It opens http://127.0.0.1:7860, which is reachable only from this computer.
 
-- **Gemini:** paste a key under **Settings > Gemini key**. It is checked with Google, then saved encrypted for your Windows account on this PC. (The environment variable `GOOGLE_API_KEY` works too.) Without a key, an offline picker (chat spikes + dense speech) chooses the clips.
+- **Gemini (optional):** see [Get a free Gemini key](#get-a-free-gemini-key). Without a key, an offline picker (chat spikes + dense speech) chooses the clips.
 - **Speech models** download on first use into `<storage>/models/`. Each one downloads with the first job in its language, never before. Accuracy is untested for all of them.
 
   | Language | Speech model | Download |
@@ -45,6 +48,28 @@ Double-click `run.bat` (or `.venv\Scripts\python app.py`). It opens http://127.0
   | Bengali | `SayedShaun/bengali-whisper-medium-ct2` | 778 MB |
   | Marathi | `HundredKicks/faster-whisper-IndicWhisper-Medium-Marathi` | 1531 MB |
   | Gujarati | `ukta-app/whisper-gujarati-ct2` | 253 MB |
+
+## Get a free Gemini key
+The free tier covers the model LiveCrumbs uses (`gemini-3.8-flash`). You need a Google account, and Google requires you to be 18 or older.
+
+1. Open [aistudio.google.com/apikey](https://aistudio.google.com/apikey) and sign in.
+2. Accept the terms if asked. Google makes a project and a first key for new users. If there is no key in the list, click **Create API key**.
+3. Copy the key.
+4. In LiveCrumbs, open **Settings**, paste it under **Gemini key** and press Enter. "Key saved." means Google accepted it.
+
+LiveCrumbs saves the key encrypted for your Windows account on this PC and never shows it again. **Remove** deletes it from LiveCrumbs, not from Google. The app and the web app keep separate keys, so add it to each one you use. The environment variable `GOOGLE_API_KEY` works too.
+
+**Before you use it**
+- **Privacy:** on the free tier, Google may use what you send to improve its products, and human reviewers may read it. LiveCrumbs sends the transcript, the times when chat was busy and anything you type in "What to look for". It does not send the video, the audio or the chat messages. If you don't want that, set **Settings > Moments chosen by** to **This PC only**.
+- **Cost:** the free tier needs no billing. If you turn on billing for the key's Google project, its use is charged.
+- **Keep it secret:** treat the key like a password. If it leaks, delete it in Google AI Studio and make a new one.
+
+| If you see | Do this |
+|---|---|
+| "Google didn't accept this key" | A new key can take a minute to start working. Wait, then paste it again. Check that you copied all of it. |
+| "The key works, but Google has no model called ..." | The key is saved. Change **Settings > Technical > Gemini model** to a model from [Google's list](https://aistudio.google.com/docs/pricing). |
+| Google asks you to verify the project or your phone | Follow its steps; some accounts need this for the free tier. |
+| A job fails with error 429 | You have probably reached the free limit. Daily limits reset at midnight Pacific time (12:30 or 13:30 in India); [see yours here](https://aistudio.google.com/rate-limit). Click **Try again** later, or choose **This PC only** first to finish without Gemini. |
 
 ## Fixing captions
 Open a stream and pick a clip, from the pictures or from the marked parts of the timeline. Its captions are beside the video: change the text or times, then click **Update video**. Unsaved changes are kept while you look at other clips, but not when you close or reload the page. The original clip is kept in the job folder; the edited one is `clip_XX_edit<n>.mp4`, and only the latest edit is kept.
