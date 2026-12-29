@@ -1,16 +1,19 @@
 """App settings: settings.json next to app.py. Never stores secrets (the Gemini key stays in GOOGLE_API_KEY)."""
 import json
 import os
+import sys
 import threading
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SETTINGS_FILE = ROOT / "settings.json"
+# the packed app (desktop.py) is replaced on every update, so its settings and clips live elsewhere
+HOME = Path(os.environ["LOCALAPPDATA"]) / "LiveCrumbs" if getattr(sys, "frozen", False) else ROOT
+SETTINGS_FILE = HOME / "settings.json"
 FONTS_DIR = ROOT / "assets" / "fonts"
 LANG_FILE = Path(os.environ.get("CF_LANG_FILE") or ROOT / "config" / "languages.yaml")  # env override: tests
 
 DEFAULTS = {
-    "storage_dir": str(ROOT / "data"),
+    "storage_dir": str(HOME / "data"),
     "llm": "auto",                  # auto (Gemini if key set, else offline) | gemini | offline
     "gemini_model": "gemini-3.8-flash",  # [unverified until a call with your key succeeds]
     "cpu_threads": 4,

@@ -31,9 +31,9 @@ async function api(path, method = "GET", body) {
   let r;
   try {
     r = await fetch("/api" + path, { method, headers: body && { "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
-  } catch { throw new Error("The app isn't answering. Is its black window still open?"); }
+  } catch { throw new Error("LiveCrumbs isn't answering. Is it still running?"); }
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Something went wrong. Look in the app's black window.");
+  if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Something went wrong. " + (state.own_window ? "Details are in log.txt in the LiveCrumbs folder." : "Look in the app's black window."));
   return data;
 }
 const clearErrors = () => document.querySelectorAll(".toast.bad").forEach(t => t.remove());
@@ -154,7 +154,7 @@ async function studio(id) {
     const button = active(job) ? h("button", { onclick: act("cancel") }, "Cancel") : job.status !== "done" ? h("button", { onclick: act("retry") }, "Try again") : "";
     head.replaceChildren(h("a", { className: "back", href: "#/", ariaLabel: "Back to your streams" }, icon("back")), h("h1", {}, shortName(job)), button);
   }
-  const line = progressLine(), what = h("strong"), detail = h("p"), stay = h("p", {}, "You can close this tab. Keep the app's black window open.");
+  const line = progressLine(), what = h("strong"), detail = h("p"), stay = h("p", {}, state.own_window ? "You can close this window. The work carries on; open LiveCrumbs again to check on it." : "You can close this tab. Keep the app's black window open.");
   now.append(what, line, detail, stay);
   function drawNow() {
     now.hidden = job.status === "done"; now.dataset.status = job.status;

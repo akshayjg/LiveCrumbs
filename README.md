@@ -4,7 +4,22 @@
 
 Paste a **finished YouTube live stream** link → get captioned 9:16 clips. Malayalam first; also set up for Hindi, Tamil, English, Telugu, Kannada, Bengali, Marathi and Gujarati.
 
-## Setup (once)
+## Two ways to use it
+Both are the same LiveCrumbs, and both do all the work on your own computer.
+
+| | **App** | **Web app** |
+|---|---|---|
+| What it is | `LiveCrumbs.exe`, with its own window | This code, run by you, in your browser |
+| To install first | Nothing | Python and ffmpeg |
+| Choose it if | You want to open it and start | You'd rather read the code and run exactly that |
+
+**App:** unzip the `LiveCrumbs` folder anywhere and open `LiveCrumbs.exe`. It isn't signed, so Windows may warn about an unknown publisher; if you'd rather not trust it, use the web app. Settings, clips and `log.txt` are kept in `%LOCALAPPDATA%\LiveCrumbs`. If you close the window during a job, the job finishes first and then the app stops. To remove it, delete both folders.
+
+**Web app:** follow the setup below, then open `run.bat`.
+
+LiveCrumbs goes online to reach YouTube, to download a speech model from Hugging Face the first time you use a language, and, only if you set a Gemini key, to send the transcript to Google.
+
+## Set up the web app (once)
 Needs Windows, **Python 3.11 or 3.12** and **ffmpeg with libass** (the gyan.dev build has it):
 ```
 winget install Python.Python.3.11
@@ -14,7 +29,7 @@ setup.bat
 `setup.bat` creates `.venv`, installs `requirements.txt` and checks that ffmpeg can burn in captions. It is safe to run again.
 Leave 15-20 GB free on the storage drive: a 1 h stream needs about 115 MB of audio, plus the speech model and the clips.
 
-## Run
+## Run the web app
 Double-click `run.bat` (or `.venv\Scripts\python app.py`). It opens http://127.0.0.1:7860, which is reachable only from this computer.
 
 - **Gemini:** set the Windows environment variable `GOOGLE_API_KEY`, then restart the app. Without it, an offline picker (chat spikes + dense speech) chooses the clips.
@@ -58,6 +73,9 @@ Each stage saves a file. **Try again** after a crash or cancel skips finished st
 - `jobs.py`
 
 Languages live in `config/languages.yaml`, using the indic-video-toolkit schema plus an `app:` block. Skill scripts can target it with `--config config/languages.yaml`.
+
+## Build the app
+Run `setup.bat` once, then `build.bat`. The result is the folder `dist\LiveCrumbs`: share all of it, not just the `.exe`. `desktop.py` is the only code the app adds. Build again after updating yt-dlp, because YouTube changes often break older versions.
 
 ## Tests
 ```

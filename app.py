@@ -1,6 +1,6 @@
 """LiveCrumbs - finished YouTube live streams -> captioned vertical clips (Indian languages).
 Run:  .venv\\Scripts\\python app.py      (opens on http://127.0.0.1:7860, this computer only)
-This file is the web server; the page itself is in assets/web."""
+This file is the web server; the page itself is in assets/web. desktop.py shows the same thing in its own window."""
 import socket
 import sys
 import threading
@@ -118,7 +118,8 @@ def clip_details(j, c):
             "rows": rows, "on_clip": title, "video": media_url(j, c["file"]), "thumb": media_url(j, c["thumb"])}
 
 
-def create(store, worker, port=PORT):
+def create(store, worker, port=PORT, open_window=None):
+    """open_window: set by desktop.py, which shows the page in its own window."""
     app = FastAPI(title="LiveCrumbs", docs_url=None, redoc_url=None, openapi_url=None)
     own_hosts = (f"127.0.0.1:{port}", f"localhost:{port}")
     saving = threading.Lock()
@@ -151,9 +152,15 @@ def create(store, worker, port=PORT):
     @app.get("/api/state")
     def state():
         s = cfg.load()
-        return {"jobs": [job_summary(j) for j in store.list()], "gemini": picker_is_gemini(),
+        return {"own_window": bool(open_window), "jobs": [job_summary(j) for j in store.list()], "gemini": picker_is_gemini(),
                 "langs": [{"code": c, "name": n} for n, c in langs.choices()],
                 "defaults": {"count": s["clip_count"], "layout": s["layout"]}}
+
+    if open_window:
+        @app.post("/api/window")
+        def window():                           # LiveCrumbs was started a second time
+            open_window()
+            return {}
 
     @app.post("/api/jobs")
     def add_job(b: dict = Body()):
@@ -229,27 +236,42 @@ def create(store, worker, port=PORT):
     return app
 
 
-def main():
-    sys.stdout.reconfigure(encoding="utf-8")
-    url, show = f"http://127.0.0.1:{PORT}", "--no-browser" not in sys.argv
+def listen(port):
+    """-> the listening socket, or None when a copy already has the port."""
     sock = socket.socket()
     if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):  # Windows would otherwise let two copies share the port
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
     try:
-        sock.bind(("127.0.0.1", PORT))
+        sock.bind(("127.0.0.1", port))
     except OSError:
+        sock.close()
+        return None
+    sock.listen()       # the browser may ask for the page before the server is up; let it wait
+    return sock
+
+
+def serve(sock, port, open_window=None):
+    """Start the worker -> (server, store). Call server.run(sockets=[sock]) next."""
+    store = jobs.Store(cfg.storage() / "app.db")
+    worker = jobs.Worker(store)
+    worker.start()      # only after the port is ours: a second copy must not touch the running job
+    return uvicorn.Server(uvicorn.Config(create(store, worker, port, open_window), log_level="warning")), store
+
+
+def main():
+    sys.stdout.reconfigure(encoding="utf-8")
+    url, show = f"http://127.0.0.1:{PORT}", "--no-browser" not in sys.argv
+    sock = listen(PORT)
+    if not sock:
         print(f"LiveCrumbs seems to be open already: {url}")
         if show:
             webbrowser.open(url)
         return
-    sock.listen()       # the browser may ask for the page before the server is up; let it wait
-    store = jobs.Store(cfg.storage() / "app.db")
-    worker = jobs.Worker(store)
-    worker.start()      # only after the port is ours: a second copy must not touch the running job
+    server, _ = serve(sock, PORT)
     print(f"LiveCrumbs is running on {url}  (keep this window open)")
     if show:
         threading.Timer(1, webbrowser.open, [url]).start()
-    uvicorn.Server(uvicorn.Config(create(store, worker, PORT), log_level="warning")).run(sockets=[sock])
+    server.run(sockets=[sock])
 
 
 if __name__ == "__main__":

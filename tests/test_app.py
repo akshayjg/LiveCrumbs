@@ -113,3 +113,24 @@ def test_other_websites_cannot_use_the_app(web):
     assert web.post("/api/jobs", json=body, headers={"Origin": "https://evil.example"}).status_code == 403
     assert web.get("/api/state", headers={"Host": "evil.example"}).status_code == 403      # DNS rebinding
     assert web.post("/api/jobs", json=body, headers={"Origin": HOME}).status_code == 200
+
+
+# --- the standalone app (desktop.py) ----------------------------------------------------------------------
+def test_only_the_app_can_be_asked_for_its_window(web):
+    import app
+    assert web.post("/api/window").status_code == 404 and not web.get("/api/state").json()["own_window"]
+    opened = []
+    desk = TestClient(app.create(web.store, jobs.Worker(web.store), 7861, lambda: opened.append(1)),
+                      base_url="http://127.0.0.1:7861")
+    assert desk.get("/api/state").json()["own_window"]
+    assert desk.post("/api/window", headers={"Origin": "https://evil.example"}).status_code == 403 and not opened
+    assert desk.post("/api/window").status_code == 200 and opened == [1]
+
+
+def test_a_second_copy_does_not_get_the_port():
+    import app
+    first = app.listen(0)
+    try:
+        assert app.listen(first.getsockname()[1]) is None
+    finally:
+        first.close()

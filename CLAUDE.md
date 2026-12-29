@@ -4,6 +4,7 @@ A local web app: a small FastAPI server and a plain HTML/CSS/JS page, with no bu
 
 ## Commands
 - Run the app: `run.bat` (opens http://127.0.0.1:7860).
+- Build the standalone app: `build.bat` (makes `dist/LiveCrumbs`; its data lives in `%LOCALAPPDATA%/LiveCrumbs`).
 - Set up: `setup.bat` (needs Python 3.11 or 3.12 and ffmpeg with libass).
 - Test: `.venv\Scripts\python -m pytest tests`. About 30 s; no network, no speech model.
 - Run the tests after every change. Add a test for each new pipeline stage or bug fix.
@@ -25,6 +26,7 @@ A local web app: a small FastAPI server and a plain HTML/CSS/JS page, with no bu
 
 ## Code map (`cf/`)
 - `../app.py`: the web server (JSON under `/api`, clips under `/media`). It refuses requests from other websites, because they can reach 127.0.0.1 too.
+- `../desktop.py`: the standalone app: the same server on port 7861, shown in an Edge app window. The user wants both ways kept: the app, and the web app run from the code for people who don't trust an `.exe`.
 - `../assets/web/`: the page. Look: modern and minimalist, as the user asked: black, white and one orange accent, hairlines instead of boxes, Anek typeface, follows the Windows light or dark setting. Not Apple-looking. Before adding anything to a screen, ask whether it can be left out. No outside fonts or files; use `textContent`, never `innerHTML`, for titles and captions.
 - `source.py`: yt-dlp gate, audio, chat replay, section-only video downloads.
 - `asr.py`: faster-whisper on CPU int8. ~10-min chunks cut at quiet points, with a checkpoint after each chunk.

@@ -1,5 +1,6 @@
 # Python
 .venv/
+.venv-build/
 __pycache__/
 *.pyc
 
@@ -8,6 +9,10 @@ data/
 
 # Local settings (storage path etc.)
 settings.json
+
+# The packed app (build.bat)
+build/
+dist/
 
 # Temp files written by the app
 *.tmp
