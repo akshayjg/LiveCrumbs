@@ -297,7 +297,8 @@ async function settings() {
       text("storage_dir", "Folder", "Used after a restart"), toggle("delete_audio_after", "Delete a stream's audio when done")),
     h("details", {}, h("summary", {}, "Technical"), h("section", {}, pick("video_max_height", "Download quality", [[480, "480p"], [720, "720p"], [1080, "1080p"]]), number("cpu_threads", "CPU threads"),
       number("section_pad_s", "Spare video around a clip", "Seconds", .5), number("chat_reaction_lag_s", "Chat reacts after", "Seconds", .5), text("gemini_model", "Gemini model"),
-      text("asr_model_override", "Speech model", "Blank picks one per language"), toggle("allow_local_files", "Accept video files from this PC", "For testing"))));
+      text("asr_model_override", "Speech model", "Blank picks one per language"), toggle("allow_local_files", "Accept video files from this PC", "For testing"))),
+    h("p", { className: "quiet-text" }, "© 2026 Akshay Jose George. Free software under the GPL v3, without warranty. ", h("a", { href: "https://github.com/akshayjg/LiveCrumbs", target: "_blank", rel: "noopener" }, "Code and licence")));
   $main.replaceChildren(form);
   return { update() {} };
 }

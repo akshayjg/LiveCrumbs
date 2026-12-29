@@ -14,7 +14,7 @@ rem PyInstaller takes DLLs from PATH: an old msvcp140.dll from Java once made th
 set "PATH=%SystemRoot%\System32;%SystemRoot%"
 rem Only what is listed here goes into the app: code, assets, config and the three programs.
 "%PY%" -m PyInstaller desktop.py --name LiveCrumbs --windowed --noconfirm --log-level WARN --specpath build ^
-  --icon "%CD%\assets\icon.ico" --add-data "%CD%\assets;assets" --add-data "%CD%\config;config" --add-data "%CD%\LICENSE;." ^
+  --icon "%CD%\assets\icon.ico" --add-data "%CD%\assets;assets" --add-data "%CD%\config;config" --add-data "%CD%\LICENSE;." --add-data "%CD%\NOTICE;." ^
   --collect-data faster_whisper --collect-all yt_dlp_ejs ^
   --add-binary "%FF%ffmpeg.exe;bin" --add-binary "%FF%ffprobe.exe;bin" --add-binary "%CD%\.venv-build\Scripts\deno.exe;bin" || exit /b 1
 rem ffmpeg is GPL: its licence travels with it.

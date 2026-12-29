@@ -18,7 +18,8 @@ A local web app: a small FastAPI server and a plain HTML/CSS/JS page, with no bu
 - **Server:** bind to 127.0.0.1 only. No `share=True`, no public URLs.
 - **Free tools by default.** Don't make a paid service the default.
 - **Large downloads (>500 MB):** ask first. Models live in `<storage>/models/`.
-- **Git:** commit or push only when asked. Remote: github.com/akshayjg/LiveCrumbs (private), branch `main`.
+- **Git:** commit or push only when asked. Remote: github.com/akshayjg/LiveCrumbs, branch `main`. It is **public** (their decision, 2026-12-29), so never commit keys or personal details.
+- **Licence:** GPL v3, with the author's credit in `NOTICE` and at the bottom of Settings (their decision, 2026-12-29). Free, no plan to earn money with it. New libraries must be compatible with GPL v3.
 - **Honesty:**
   - Don't invent model ids, flags or API signatures. Check them in the installed package or on the Hub, and mark anything unchecked as `[unverified]`.
   - Report what was really tested and what wasn't.
@@ -40,7 +41,7 @@ A local web app: a small FastAPI server and a plain HTML/CSS/JS page, with no bu
   - Job files are in `jobs/<id>_<created>/`.
 - `edit.py`: caption editing. Reads and rewrites the clip's own `.ass`, then renders `clip_XX_edit<n>.*` (a new name, so the browser can't show a cached video). The original files stay as they are.
 - `jobs.py`: SQLite queue plus one worker thread, which keeps Windows awake during a job. Running jobs go back to queued when the worker starts (after the storage folder is claimed, so a second copy can't disturb them).
-- `updates.py`: `VERSION`, and the check for a newer one on the public downloads repo (github.com/akshayjg/LiveCrumbs-downloads: only a README and releases, never the code). Release steps are in README.md.
+- `updates.py`: `VERSION`, and the check for a newer one among this repo's GitHub releases. Release steps are in README.md.
 - Languages: `config/languages.yaml` (indic-video-toolkit schema plus an `app:` block per language).
 
 ## Status (2026-11-12)
@@ -50,7 +51,7 @@ Slice 1 of 6 is built.
   - Malayalam model: it loads and runs at 2.85x real time on a Ryzen 5 5500U. On 4 min of real read-aloud speech (FLEURS, Core Ultra 7 265): letter error rate 0.40, about real time. Tamil (`small`): 0.27. No real stream yet.
   - Gemini, with a fake client. The model id `gemini-3.8-flash` hasn't been confirmed by a real call.
   - Chat hype, captions, render, queue, UI.
-- **Next:** the user runs a real Malayalam stream on another PC (maybe a university-managed HP Z1). Fix what that turns up, then build slice 2.
+- **Next:** the user runs a real Malayalam stream on another PC. Fix what that turns up, then build slice 2.
 
 ## Plan
 `STATUS.json` lists every feature with status `real|synthetic|built|running|todo`. A status pane on the user's laptop reads it, so update it when status changes.

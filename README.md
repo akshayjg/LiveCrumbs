@@ -15,11 +15,23 @@ Both are the same LiveCrumbs, and both do all the work on your own computer.
 | To install first | Nothing | Python and ffmpeg |
 | Choose it if | You want to open it and start | You'd rather read the code and run exactly that |
 
-**App:** unzip the `LiveCrumbs` folder anywhere and open `LiveCrumbs.exe`. It isn't signed, so Windows may warn about an unknown publisher; if you'd rather not trust it, use the web app. Settings, clips and `log.txt` are kept in `%LOCALAPPDATA%\LiveCrumbs`. If you close the window during a job, the job finishes first and then the app stops. To remove it, delete both folders.
+### Install the app
+You need a 64-bit Windows 10 or 11 PC with Microsoft Edge (so far tested only on Windows 11) and 15-20 GB of free disk space. On a mid-range laptop, one hour of video can take about three hours.
 
-**Web app:** follow the setup below, then open `run.bat`.
+1. **[Download the newest version](https://github.com/akshayjg/LiveCrumbs/releases/latest)**: under "Assets", choose `LiveCrumbs.zip` (about 350 MB). Right-click it and choose **Extract All**.
+2. Open the `LiveCrumbs` folder and start `LiveCrumbs.exe`. Keep the whole folder together; the `.exe` doesn't work on its own.
+3. Windows may say **"Windows protected your PC"**, because the app has no paid signing certificate. Click **More info**, then **Run anyway**, but only if you downloaded it from this page. Some PCs block unsigned apps completely. If you'd rather not trust it, use the web app.
 
-LiveCrumbs goes online to reach YouTube, to download a speech model from Hugging Face the first time you use a language, to look on GitHub at each start whether there is a newer version (it sends nothing about you or your streams), and, only if you set a Gemini key, to send the transcript to Google.
+**Update:** the app tells you when a newer version is out. Close LiveCrumbs, download the new zip and replace the old `LiveCrumbs` folder. If YouTube links suddenly stop working, look for a new version first.
+
+Settings, clips and `log.txt` are kept in `%LOCALAPPDATA%\LiveCrumbs`, so an update doesn't touch them. If you close the window during a job, the job finishes first and then the app stops. To remove LiveCrumbs, delete both folders.
+
+### Before you post a clip
+- Read the captions. They are made by speech recognition and can be badly wrong; you can correct them in LiveCrumbs.
+- Make clips only from streams you own or have permission to use, and follow [YouTube's terms](https://www.youtube.com/t/terms).
+
+### Your privacy
+LiveCrumbs has no account and no tracking. It goes online to reach YouTube, to download a speech model from Hugging Face the first time you use a language, to look on GitHub at each start whether there is a newer version (it sends nothing about you or your streams), and, only if you set a Gemini key, to send the transcript to Google.
 
 ## Set up the web app (once)
 Needs Windows, **Python 3.11 or 3.12** and **ffmpeg with libass** (the gyan.dev build has it):
@@ -105,10 +117,10 @@ Languages live in `config/languages.yaml`, using the indic-video-toolkit schema 
 Run `setup.bat` once, then `build.bat`. The result is the folder `dist\LiveCrumbs`: share all of it, not just the `.exe`. `desktop.py` is the only code the app adds. Build again after updating yt-dlp, because YouTube changes often break older versions.
 
 ### Release a new version
-The app looks at the [downloads page](https://github.com/akshayjg/LiveCrumbs-downloads/releases/latest) at each start and shows a link when the version there is higher than its own.
-1. Raise `VERSION` in `cf/updates.py`, for example to `1.0.1`, run the tests, then `build.bat`.
+The app looks at the [newest release](https://github.com/akshayjg/LiveCrumbs/releases/latest) at each start and shows a link when the version there is higher than its own.
+1. Raise `VERSION` in `cf/updates.py`, for example to `1.0.2`, run the tests, then `build.bat`.
 2. Zip the folder `dist\LiveCrumbs` and try it on another PC.
-3. On the downloads page, make a release with the tag `v1.0.1` (the same number, with a `v`) and attach the zip. Everyone with an older version sees the link at their next start.
+3. On GitHub, make a release with the tag `v1.0.2` (the same number, with a `v`) and attach the zip as `LiveCrumbs.zip`. Everyone with an older version sees the link at their next start.
 
 ## Tests
 ```
@@ -138,7 +150,16 @@ The tests take about a minute and a half and need no network and no speech model
 These tests do **not** cover YouTube downloads, real Gemini calls, or Malayalam transcription accuracy. Those need a real stream.
 
 ## Licences
-- Code: MIT ([LICENSE](LICENSE)).
+LiveCrumbs is made by **Akshay Jose George**. Copyright (C) 2026. It is free software under the [GNU GPL, version 3](LICENSE):
+- You may use, copy and change it, also at work.
+- If you share it, changed or not, keep the [credit](NOTICE) and share the code under the same licence.
+- There is no warranty.
+
+Other parts have their own licences:
 - Fonts: Noto and Anek, OFL 1.1 ([assets/fonts/OFL.txt](assets/fonts/OFL.txt)).
-- Speech models: see `languages.yaml`.
+- Speech models: see `languages.yaml`. The Hindi model is [faster-whisper-small-hindi](https://huggingface.co/collabora/faster-whisper-small-hindi) by Collabora, CC BY 4.0.
+- The app's zip includes [FFmpeg](https://ffmpeg.org) (GPL v3, build from [gyan.dev](https://www.gyan.dev/ffmpeg/builds/)). Its licence and the link to its code are in `_internal\bin`.
 - No SupoClip (AGPL) code is used.
+
+## Problems
+[Open an issue](https://github.com/akshayjg/LiveCrumbs/issues) and attach `log.txt`. Issues are public and the log can contain links and folder names, so read it first.

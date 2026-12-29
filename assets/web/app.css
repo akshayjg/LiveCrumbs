@@ -130,6 +130,7 @@ main { max-width: 1240px; margin: 0 auto; padding: 0 clamp(20px, 4vw, 48px) 80px
 .settings .head { margin: clamp(12px, 5vh, 48px) 0 20px; }
 .said { color: var(--soft); }
 .settings section { margin-bottom: 44px; }
+.settings > .quiet-text { margin-top: 44px; font-size: .9375rem; } .settings > .quiet-text a { text-decoration: underline; text-underline-offset: 3px; }
 .row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 24px; min-height: 60px; border-bottom: 1px solid var(--line); }
 .row:focus-within { border-color: var(--text); }
 .row small { display: block; color: var(--soft); font-size: .9375rem; line-height: 1.3; }

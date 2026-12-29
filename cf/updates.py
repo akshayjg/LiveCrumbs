@@ -2,8 +2,8 @@
 import re
 import urllib.request
 
-VERSION = "1.0.0"               # the release on the downloads page must have the same number: v1.0.0
-PAGE = "https://github.com/akshayjg/LiveCrumbs-downloads/releases/latest"
+VERSION = "1.0.1"               # the release on GitHub must have the same number: v1.0.1
+PAGE = "https://github.com/akshayjg/LiveCrumbs/releases/latest"
 
 
 def _parts(version):
