@@ -133,6 +133,7 @@ main { max-width: 1240px; margin: 0 auto; padding: 0 clamp(20px, 4vw, 48px) 80px
 .row small { display: block; color: var(--soft); font-size: .9375rem; line-height: 1.3; }
 .row input, .row select { justify-self: end; text-align: right; max-width: 100%; } .row input[type=text] { width: 100%; text-overflow: ellipsis; } .row select { text-align-last: right; }
 .row select:focus-visible { outline: 0; }
+.row .key { display: flex; gap: 14px; } .row .key input { flex: 1; min-width: 0; text-align: right; } .row small a { text-decoration: underline; text-underline-offset: 3px; } .row small a:hover { color: var(--text); }
 .row [role=switch] { appearance: none; width: 40px; height: 24px; min-height: 0; margin: 0; padding: 3px; border-radius: 12px; background: var(--faint); cursor: pointer; transition: background-color 180ms; }
 .row [role=switch]::after { content: ""; display: block; width: 18px; height: 18px; border-radius: 50%; background: var(--bg); transition: transform 220ms cubic-bezier(.16, 1, .3, 1); }
 .row [role=switch]:checked { background: var(--text); } .row [role=switch]:checked::after { transform: translateX(16px); }

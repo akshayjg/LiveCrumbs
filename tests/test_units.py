@@ -245,10 +245,12 @@ def test_gemini_reply_without_usable_clips_is_asked_again(monkeypatch, tmp_path)
     assert [c["title"] for c in picker.pick(TR, {}, langs.get("ml"), s, tmp_path)] == ["t"]
 
 
-def test_gemini_mode_without_key(monkeypatch):
+def test_gemini_mode_without_key(monkeypatch, tmp_path):
+    from cf import settings
+    monkeypatch.setattr(settings, "SETTINGS_FILE", tmp_path / "settings.json")      # not the key saved on this PC
     monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-    with pytest.raises(RuntimeError, match="GOOGLE_API_KEY"):
+    with pytest.raises(RuntimeError, match="no key"):
         picker.pick(TR, {}, langs.get("ml"), {"llm": "gemini", "gemini_model": "m"}, None)
 
 

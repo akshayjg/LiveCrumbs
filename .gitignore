@@ -9,10 +9,14 @@ data/
 
 # Local settings (storage path etc.)
 settings.json
+gemini.key
 
 # The packed app (build.bat)
 build/
 dist/
+# made by running desktop.py without packing it
+/window/
+/log*.txt
 
 # Temp files written by the app
 *.tmp

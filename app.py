@@ -1,6 +1,7 @@
 """LiveCrumbs - finished YouTube live streams -> captioned vertical clips (Indian languages).
 Run:  .venv\\Scripts\\python app.py      (opens on http://127.0.0.1:7860, this computer only)
 This file is the web server; the page itself is in assets/web. desktop.py shows the same thing in its own window."""
+import msvcrt
 import socket
 import sys
 import threading
@@ -14,7 +15,7 @@ from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from cf import captions, edit, jobs, langs, pipeline, settings as cfg
+from cf import captions, edit, jobs, langs, picker, pipeline, settings as cfg
 
 PORT = 7860
 LAYOUTS = ("blur", "crop")
@@ -59,7 +60,7 @@ def check_settings(values):
 
 def picker_is_gemini():
     llm = cfg.load()["llm"]
-    return llm == "gemini" or (llm == "auto" and cfg.gemini_key_present())
+    return llm == "gemini" or (llm == "auto" and bool(cfg.gemini_key()))
 
 
 @lru_cache(maxsize=512)
@@ -214,7 +215,7 @@ def create(store, worker, port=PORT, open_window=None):
 
     @app.get("/api/settings")
     def get_settings():
-        return {"values": cfg.load(), "gemini_key": cfg.gemini_key_present()}
+        return {"values": cfg.load(), "gemini_key": "saved" if cfg.saved_gemini_key() else "windows" if cfg.gemini_key() else ""}   # never the key itself
 
     @app.put("/api/settings")
     def put_settings(b: dict = Body()):
@@ -222,6 +223,13 @@ def create(store, worker, port=PORT, open_window=None):
         new = check_settings(b)
         cfg.save(new)
         return {"restart": new["storage_dir"] != old}
+
+    @app.put("/api/gemini-key")
+    def put_gemini_key(b: dict = Body()):
+        key = str(b.get("key") or "").strip()
+        warning = picker.check_gemini(key, cfg.load()["gemini_model"]) if key else ""
+        cfg.save_gemini_key(key)
+        return {"warning": warning}
 
     @app.get("/media/{jid}/{name}")
     def media(jid: int, name: str):
@@ -250,9 +258,23 @@ def listen(port):
     return sock
 
 
+def claim(folder):
+    """One copy per storage folder: a second one (app and web app) would restart the job the first is working on.
+    -> the locked file; keep it open. Windows frees it when the program ends, even after a crash."""
+    f = open(folder / "in-use.lock", "w")
+    try:
+        msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+    except OSError:
+        f.close()
+        raise RuntimeError(f"This folder is in use by another LiveCrumbs: {folder}\nClose that one first.")
+    return f
+
+
 def serve(sock, port, open_window=None):
     """Start the worker -> (server, store). Call server.run(sockets=[sock]) next."""
+    claimed = claim(cfg.storage())
     store = jobs.Store(cfg.storage() / "app.db")
+    store.claimed = claimed
     worker = jobs.Worker(store)
     worker.start()      # only after the port is ours: a second copy must not touch the running job
     return uvicorn.Server(uvicorn.Config(create(store, worker, port, open_window), log_level="warning")), store
@@ -267,7 +289,10 @@ def main():
         if show:
             webbrowser.open(url)
         return
-    server, _ = serve(sock, PORT)
+    try:
+        server, _ = serve(sock, PORT)
+    except RuntimeError as e:
+        sys.exit(str(e))
     print(f"LiveCrumbs is running on {url}  (keep this window open)")
     if show:
         threading.Timer(1, webbrowser.open, [url]).start()

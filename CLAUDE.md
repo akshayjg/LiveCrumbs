@@ -11,7 +11,7 @@ A local web app: a small FastAPI server and a plain HTML/CSS/JS page, with no bu
 
 ## The user's decisions (keep to them)
 - **LLM:** Google Gemini only.
-  - The key comes from the `GOOGLE_API_KEY` env var. Never store it, print it or ask for it.
+  - The user adds the key in Settings (their decision, 2026-12-29). It is stored in `gemini.key`, encrypted with Windows DPAPI. Without one, the `GOOGLE_API_KEY` env var is used. Never print it, log it or send it to the page.
   - Don't add Ollama or other local LLMs.
   - Without a key, the offline picker runs.
 - **Input:** only finished live streams (`live_status == was_live`). Local files are a testing aid behind a setting.

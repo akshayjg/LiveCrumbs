@@ -5,8 +5,9 @@ setlocal
 cd /d "%~dp0"
 if not exist ".venv\Scripts\python.exe" echo Run setup.bat first.& exit /b 1
 if not exist ".venv-build\Scripts\python.exe" ".venv\Scripts\python.exe" -m venv .venv-build || exit /b 1
+rem -U: without it pip keeps an old yt-dlp, and YouTube downloads break sooner or later.
 set "PY=.venv-build\Scripts\python.exe"
-"%PY%" -m pip install -q -r requirements.txt pyinstaller || exit /b 1
+"%PY%" -m pip install -q -U -r requirements.txt pyinstaller || exit /b 1
 for %%f in (ffmpeg.exe ffprobe.exe) do if "%%~$PATH:f"=="" echo %%f is not on PATH. Run setup.bat.& exit /b 1
 for %%f in (ffmpeg.exe) do set "FF=%%~dp$PATH:f"
 rem PyInstaller takes DLLs from PATH: an old msvcp140.dll from Java once made the speech model crash.

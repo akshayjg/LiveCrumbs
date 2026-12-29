@@ -32,7 +32,7 @@ Leave 15-20 GB free on the storage drive: a 1 h stream needs about 115 MB of aud
 ## Run the web app
 Double-click `run.bat` (or `.venv\Scripts\python app.py`). It opens http://127.0.0.1:7860, which is reachable only from this computer.
 
-- **Gemini:** set the Windows environment variable `GOOGLE_API_KEY`, then restart the app. Without it, an offline picker (chat spikes + dense speech) chooses the clips.
+- **Gemini:** paste a key under **Settings > Gemini key**. It is checked with Google, then saved encrypted for your Windows account on this PC. (The environment variable `GOOGLE_API_KEY` works too.) Without a key, an offline picker (chat spikes + dense speech) chooses the clips.
 - **Speech models** download on first use into `<storage>/models/`. Each one downloads with the first job in its language, never before. Accuracy is untested for all of them.
 
   | Language | Speech model | Download |

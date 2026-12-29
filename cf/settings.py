@@ -1,8 +1,10 @@
-"""App settings: settings.json next to app.py. Never stores secrets (the Gemini key stays in GOOGLE_API_KEY)."""
+"""App settings: settings.json next to app.py. The Gemini key is kept apart, encrypted for this Windows account."""
+import ctypes
 import json
 import os
 import sys
 import threading
+from ctypes import wintypes
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -61,5 +63,39 @@ def storage(settings=None):
     return p
 
 
-def gemini_key_present():
-    return bool(os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY"))
+class _Blob(ctypes.Structure):
+    _fields_ = [("size", wintypes.DWORD), ("data", ctypes.POINTER(ctypes.c_char))]
+
+
+def _dpapi(function, data):
+    """Windows' own encryption: only this Windows account on this PC can read the result."""
+    src, out = _Blob(len(data), ctypes.create_string_buffer(data, len(data))), _Blob()
+    if not getattr(ctypes.windll.crypt32, function)(ctypes.byref(src), None, None, None, None, 1, ctypes.byref(out)):
+        raise ctypes.WinError()
+    try:
+        return ctypes.string_at(out.data, out.size)
+    finally:
+        ctypes.windll.kernel32.LocalFree(out.data)
+
+
+def _key_file():
+    return SETTINGS_FILE.with_name("gemini.key")
+
+
+def saved_gemini_key():
+    try:
+        return _dpapi("CryptUnprotectData", _key_file().read_bytes()).decode()
+    except OSError:                             # no key, or a file copied from another PC or account
+        return ""
+
+
+def save_gemini_key(key):
+    """An empty key removes the saved one."""
+    if key:
+        _key_file().write_bytes(_dpapi("CryptProtectData", key.encode()))
+    else:
+        _key_file().unlink(missing_ok=True)
+
+
+def gemini_key():
+    return saved_gemini_key() or os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY") or ""

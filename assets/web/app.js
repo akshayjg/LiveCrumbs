@@ -33,7 +33,7 @@ async function api(path, method = "GET", body) {
     r = await fetch("/api" + path, { method, headers: body && { "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
   } catch { throw new Error("LiveCrumbs isn't answering. Is it still running?"); }
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Something went wrong. " + (state.own_window ? "Details are in log.txt in the LiveCrumbs folder." : "Look in the app's black window."));
+  if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Something went wrong. " + (state.own_window ? "Details are in %LOCALAPPDATA%\\LiveCrumbs\\log.txt." : "Look in the app's black window."));
   return data;
 }
 const clearErrors = () => document.querySelectorAll(".toast.bad").forEach(t => t.remove());
@@ -80,6 +80,7 @@ function openMenu(sel, label) {
     pictures && h("span", { className: "sample " + o.value, ariaHidden: "true" }, h("img", { src: "/web/sample.svg", alt: "" }), h("img", { src: "/web/sample.svg", alt: "" }), h("b", {}, "Your captions")),
     h("span", {}, o.text, o.dataset.hint && h("small", {}, o.dataset.hint))));
   const menu = h("div", { className: "menu" + (pictures ? " pictures" : ""), role: "listbox", tabIndex: -1, popover: "manual", "aria-label": label, onmousedown: e => e.preventDefault(), onkeydown: e => {
+    if (e.timeStamp - typedAt > 700) typed = "";
     const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
     if (step) go(at + step);
     else if (e.key === "Home") go(0);
@@ -88,7 +89,7 @@ function openMenu(sel, label) {
     else if (e.key === "Escape") close();
     else if (e.key === "Tab") return close();
     else if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) {
-      typed = (e.timeStamp - typedAt < 700 ? typed : "") + e.key.toLowerCase(); typedAt = e.timeStamp;
+      typed += e.key.toLowerCase(); typedAt = e.timeStamp;
       const hit = options.findIndex(o => o.text.toLowerCase().startsWith(typed)); if (hit >= 0) go(hit);
     } else return;
     e.preventDefault(); items[at].scrollIntoView({ block: "nearest" });
@@ -269,17 +270,26 @@ async function settings() {
   const pick = (k, label, options, hint) => { const s = select(k, label, options, v[k]); s.removeAttribute("aria-label"); return row(k, label, s, hint); };
   const toggle = (k, label, hint) => row(k, label, h("input", { id: k, type: "checkbox", role: "switch", checked: v[k] }), hint);
   const said = h("span", { className: "said", role: "status" });
+  const key = h("input", { id: "gemini_key", type: "password", autocomplete: "off", spellcheck: false, placeholder: gemini_key ? "Paste a new key" : "Paste your key",
+    onchange: e => { e.stopPropagation(); if (key.value.trim()) saveKey(key.value); } });
+  const saveKey = value => attempt(async () => {
+    said.textContent = value ? "Checking the key" : ""; key.disabled = true;
+    try { const { warning } = await api("/gemini-key", "PUT", { key: value }); await refresh(); await route(); toast(warning || (value ? "Key saved." : "Key removed."), !!warning); }
+    finally { key.disabled = false; said.textContent = ""; }
+  });
+  const keyRow = row("gemini_key", "Gemini key", h("div", { className: "key" }, key, gemini_key === "saved" && h("button", { type: "button", onclick: () => saveKey("") }, "Remove")),
+    gemini_key === "saved" ? "Saved on this PC, encrypted" : gemini_key ? "Using GOOGLE_API_KEY from Windows" : h("span", {}, "Sends transcripts to Google. ", h("a", { href: "https://aistudio.google.com/apikey", target: "_blank", rel: "noopener" }, "Get a key")));
   let folder = v.storage_dir;
   const form = h("form", { className: "settings", onsubmit: e => e.preventDefault(), onchange: () => attempt(async () => {
     said.textContent = "";
     const out = { ...v };
-    for (const el of form.querySelectorAll("input[id], select[id]")) out[el.id] = el.type === "checkbox" ? el.checked : el.id === "video_max_height" ? Number(el.value) : el.value;
+    for (const el of form.querySelectorAll("input[id]:not(#gemini_key), select[id]")) out[el.id] = el.type === "checkbox" ? el.checked : el.id === "video_max_height" ? Number(el.value) : el.value;
     await api("/settings", "PUT", out); clearErrors(); said.textContent = "Saved";
     if (out.storage_dir !== folder) { folder = out.storage_dir; toast("Restart the app to use the new folder. Existing clips stay in the old one."); }
   }) }, h("div", { className: "head" }, h("h1", {}, "Settings"), said),
     h("section", {}, number("clip_count", "Clips per stream"), number("clip_min_s", "Shortest clip", "Seconds"), number("clip_max_s", "Longest clip", "Seconds"), pick("layout", "Video in the tall frame", LAYOUTS)),
     h("section", {}, number("caption_size", "Caption size"), number("caption_max_chars", "Letters per caption line"), toggle("show_title", "Show a title on the clip")),
-    h("section", {}, pick("llm", "Moments chosen by", [["auto", "Gemini if there is a key"], ["gemini", "Always Gemini"], ["offline", "This PC only"]], gemini_key ? "Gemini key found" : "No Gemini key found (GOOGLE_API_KEY)"),
+    h("section", {}, pick("llm", "Moments chosen by", [["auto", "Gemini if there is a key"], ["gemini", "Always Gemini"], ["offline", "This PC only"]]), keyRow,
       text("storage_dir", "Folder", "Used after a restart"), toggle("delete_audio_after", "Delete a stream's audio when done")),
     h("details", {}, h("summary", {}, "Technical"), h("section", {}, pick("video_max_height", "Download quality", [[480, "480p"], [720, "720p"], [1080, "1080p"]]), number("cpu_threads", "CPU threads"),
       number("section_pad_s", "Spare video around a clip", "Seconds", .5), number("chat_reaction_lag_s", "Chat reacts after", "Seconds", .5), text("gemini_model", "Gemini model"),

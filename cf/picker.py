@@ -1,12 +1,12 @@
-"""Pick clip moments. Gemini (google-genai) when GOOGLE_API_KEY is set, else an offline heuristic.
+"""Pick clip moments. Gemini (google-genai) when there is a key, else an offline heuristic.
 Every result is validated and snapped to transcript segment boundaries."""
 import hashlib
 import json
-import os
 import time
 
 from . import chat
 from .asr import fmt
+from .settings import gemini_key
 
 EDGE_PAD_S = 0.25    # silence kept around a clip, so words aren't cut off abruptly
 
@@ -42,6 +42,25 @@ def build_prompt(transcript, hype, lang, n, min_s, max_s, extra=""):
     ])
 
 
+def check_gemini(key, model):
+    """Ask Google about the model: free, and it shows whether the key and the model name work.
+    Raises ValueError for the user when the key can't be used -> a warning when only the model name is wrong."""
+    from google import genai
+    from google.genai import errors
+    try:
+        client = genai.Client(api_key=key)      # keep it in a variable: a temporary one closes before it is used
+        client.models.get(model=model)
+    except errors.APIError as e:
+        if e.code == 404:
+            return f"The key works, but Google has no model called {model}. Change it under Technical."
+        if e.code in (400, 401, 403):
+            raise ValueError("Google didn't accept this key. Copy it again and check that nothing is missing.")
+        raise ValueError(f"Google couldn't check the key just now (error {e.code}). Try again in a minute.")
+    except Exception:                           # no internet, or characters a key can't have
+        raise ValueError("The key couldn't be checked. Look at your internet connection and the key, then try again.")
+    return ""
+
+
 def _gemini(prompt, model, cache_dir, usable=bool):
     """Only replies that pass `usable` are cached, so a retry can ask again."""
     key = hashlib.sha256((model + "\n" + prompt).encode("utf-8")).hexdigest()[:24]
@@ -52,7 +71,7 @@ def _gemini(prompt, model, cache_dir, usable=bool):
             return data
     from google import genai
     from google.genai import errors, types
-    client = genai.Client(api_key=os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY"))
+    client = genai.Client(api_key=gemini_key())
     cfg = types.GenerateContentConfig(response_mime_type="application/json", response_json_schema=SCHEMA,
                                       temperature=0.4)
     for attempt in range(4):
@@ -151,10 +170,9 @@ def pick(transcript, hype, lang, settings, cache_dir, n=None, extra=""):
     n = int(n or settings.get("clip_count", 6))
     min_s, max_s = int(settings.get("clip_min_s", 20)), int(settings.get("clip_max_s", 75))
     mode = settings.get("llm", "auto")
-    from .settings import gemini_key_present
-    use_gemini = mode == "gemini" or (mode == "auto" and gemini_key_present())
-    if mode == "gemini" and not gemini_key_present():
-        raise RuntimeError("Gemini selected but GOOGLE_API_KEY is not set (restart the app after setting it)")
+    use_gemini = mode == "gemini" or (mode == "auto" and gemini_key())
+    if mode == "gemini" and not gemini_key():
+        raise RuntimeError("Gemini is selected but there is no key. Add one in Settings, then try again.")
     if use_gemini:
         raw = _gemini(build_prompt(transcript, hype, lang, n, min_s, max_s, extra), settings["gemini_model"], cache_dir,
                       usable=lambda d: snap(d, transcript, n, min_s, max_s))

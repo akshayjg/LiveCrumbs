@@ -1,5 +1,6 @@
 """The web server in app.py: what the page asks for, and what it must refuse. No network, no ffmpeg."""
 import json
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -115,6 +116,27 @@ def test_other_websites_cannot_use_the_app(web):
     assert web.post("/api/jobs", json=body, headers={"Origin": HOME}).status_code == 200
 
 
+def test_gemini_key_is_checked_encrypted_and_never_shown(web, monkeypatch):
+    import app
+    for name in ("GOOGLE_API_KEY", "GEMINI_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
+    key, file = "test-not-a-real-key", cfg.SETTINGS_FILE.with_name("gemini.key")
+
+    def refuse(key, model):
+        raise ValueError("Google didn't accept this key.")
+    monkeypatch.setattr(app.picker, "check_gemini", refuse)
+    assert web.put("/api/gemini-key", json={"key": key}).status_code == 422 and not file.exists()
+    monkeypatch.setattr(app.picker, "check_gemini", lambda key, model: "")
+    assert web.put("/api/gemini-key", json={"key": f" {key} "}).json() == {"warning": ""}
+    assert cfg.gemini_key() == key and key.encode() not in file.read_bytes()
+    page = web.get("/api/settings")
+    assert page.json()["gemini_key"] == "saved" and key not in page.text and web.get("/api/state").json()["gemini"]
+    file.write_bytes(b"from another PC")
+    assert cfg.gemini_key() == ""
+    web.put("/api/gemini-key", json={"key": ""})
+    assert not file.exists() and web.get("/api/settings").json()["gemini_key"] == ""
+
+
 # --- the standalone app (desktop.py) ----------------------------------------------------------------------
 def test_only_the_app_can_be_asked_for_its_window(web):
     import app
@@ -125,6 +147,36 @@ def test_only_the_app_can_be_asked_for_its_window(web):
     assert desk.get("/api/state").json()["own_window"]
     assert desk.post("/api/window", headers={"Origin": "https://evil.example"}).status_code == 403 and not opened
     assert desk.post("/api/window").status_code == 200 and opened == [1]
+
+
+def test_a_second_copy_cannot_use_the_same_folder(tmp_path, monkeypatch):
+    """The app and the web app have different ports; sharing a folder would run the same job twice."""
+    import app
+    monkeypatch.setattr(cfg, "SETTINGS_FILE", tmp_path / "settings.json")
+    cfg.save({"storage_dir": str(tmp_path / "store")})
+    started = []
+    monkeypatch.setattr(jobs.Worker, "start", lambda self: started.append(1))
+    _, store = app.serve(None, 7860)
+    with pytest.raises(RuntimeError, match="in use by another"):
+        app.serve(None, 7861)
+    assert started == [1]
+    store.claimed.close()                       # the first copy ends
+    app.serve(None, 7861)[1].claimed.close()
+    assert started == [1, 1]
+
+
+@pytest.mark.parametrize("window, seconds_open, status, expected", [
+    (True, 60, None, True),                     # window open
+    (False, 60, "running", True),               # window closed, job still going
+    (False, 60, "queued", True),
+    (False, 60, "done", False),                 # nothing left to do
+    (False, 1, None, True),                     # Edge is still starting
+])
+def test_when_the_app_keeps_running(tmp_path, window, seconds_open, status, expected):
+    import desktop
+    if window:
+        (tmp_path / "lockfile").touch()
+    assert desktop.keep_running(tmp_path, time.time() - seconds_open, [{"status": status}]) is expected
 
 
 def test_a_second_copy_does_not_get_the_port():

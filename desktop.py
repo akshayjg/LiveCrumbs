@@ -9,9 +9,7 @@ import threading
 import time
 import urllib.request
 import winreg
-from pathlib import Path
 
-HOME = Path(os.environ["LOCALAPPDATA"]) / "LiveCrumbs"
 PORT = 7861                                     # not the web app's 7860, so both can be open
 URL = f"http://127.0.0.1:{PORT}"
 
@@ -36,14 +34,26 @@ def edge():
     raise RuntimeError("LiveCrumbs needs Microsoft Edge to show its window. Install Edge, then try again.")
 
 
+def keep_running(profile, opened, jobs):
+    """While the window is open, or a job isn't finished: closing the window lets the job finish first.
+    Edge holds the lockfile while a window with our profile is open. Its process can't be waited for: it may hand over to
+    another one. The first seconds count as open, because Edge needs a moment to start."""
+    return ((profile / "lockfile").exists() or time.time() - opened < 20
+            or any(j["status"] in ("queued", "running") for j in jobs))
+
+
 def main():
-    HOME.mkdir(parents=True, exist_ok=True)
     import app
+    home = app.cfg.HOME
+    home.mkdir(parents=True, exist_ok=True)
     sock = app.listen(PORT)
     if not sock:                                # already running: ask that copy to show its window
         urllib.request.urlopen(urllib.request.Request(URL + "/api/window", method="POST"), timeout=10).close()
         return
-    sys.stdout = sys.stderr = open(HOME / "log.txt", "w", encoding="utf-8", buffering=1)
+    log, profile = home / "log.txt", home / "window"
+    if log.exists():                            # after a crash, people open the app again before they look here
+        log.replace(home / "log.old.txt")
+    sys.stdout = sys.stderr = open(log, "w", encoding="utf-8", buffering=1)
     faulthandler.enable(sys.stderr)             # a crash in the speech library leaves a trace in log.txt
     os.environ["PATH"] = str(app.cfg.ROOT / "bin") + os.pathsep + os.environ["PATH"]    # the packed ffmpeg and deno
     hide_consoles()
@@ -52,18 +62,13 @@ def main():
     def open_window():
         nonlocal opened
         opened = time.time()                    # extra arguments go to Edge (tests)
-        subprocess.Popen([edge(), f"--app={URL}", f"--user-data-dir={HOME / 'window'}", "--no-first-run",
+        subprocess.Popen([edge(), f"--app={URL}", f"--user-data-dir={profile}", "--no-first-run",
                           "--disable-background-mode", "--window-size=1280,860", *sys.argv[1:]])
 
-    def window_open():
-        # Edge holds this file while a window with our profile is open. Its process can't be waited for: it may hand over
-        # to another one. The first seconds count as open, because Edge needs a moment to start.
-        return (HOME / "window" / "lockfile").exists() or time.time() - opened < 20
     server, store = app.serve(sock, PORT, open_window)
     threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True).start()
     open_window()
-    # closing the window during a job lets the job finish first
-    while window_open() or any(j["status"] in ("queued", "running") for j in store.list()):
+    while keep_running(profile, opened, store.list()):
         time.sleep(1)
 
 

@@ -47,6 +47,6 @@ if errorlevel 1 (
 echo.
 echo Setup done.
 echo   Start the app:  run.bat
-echo   Gemini picker:  set the GOOGLE_API_KEY environment variable (optional; offline picker otherwise)
+echo   Gemini picker:  add a key in Settings (optional; offline picker otherwise)
 echo   Speech models download on the first job into the storage folder (Malayalam: 785 MB).
 endlocal
