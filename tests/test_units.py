@@ -5,6 +5,7 @@ import sys
 import unicodedata
 import wave
 import zlib
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -458,6 +459,114 @@ def test_transcribe_returns_existing_without_loading_model(tmp_path):
     p = tmp_path / "t.json"
     p.write_text(json.dumps(TR), encoding="utf-8")
     assert asr.transcribe(tmp_path / "missing.wav", langs.get("ml"), {}, p) == TR
+
+
+# --- speech model download (the real huggingface_hub, against a small local copy of the site) ---------------
+MB = 1024 * 1024
+
+
+def _hugging_face_is_at(address, monkeypatch):
+    from huggingface_hub import constants
+    monkeypatch.setattr(constants, "ENDPOINT", address)
+    monkeypatch.setattr(constants, "HUGGINGFACE_CO_URL_TEMPLATE", address + "/{repo_id}/resolve/{revision}/{filename}")
+
+
+@pytest.fixture()
+def model_site(monkeypatch):
+    """Serves one model, "o/m", whose model.bin is 4 MB and arrives 1 MB at a time."""
+    import http.server
+    import threading
+    import time
+    import types
+    files = {"config.json": b"{}", "tokenizer.json": b"{}", "vocabulary.txt": b"a" * 9000, "model.bin": b"x" * (4 * MB), "notes.md": b"n"}
+    site = types.SimpleNamespace(got=[], cut_off=threading.Event())
+    commit = "a" * 40
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            name = self.path.split("?")[0].rsplit("/", 1)[-1]
+            listing = self.path.startswith("/api/")
+            if "/tree/" in self.path:
+                body = json.dumps([{"type": "file", "path": n, "size": len(b), "oid": f"{i:040x}"} for i, (n, b) in enumerate(files.items())]).encode()
+            elif listing:
+                body = json.dumps({"id": "o/m", "sha": commit, "siblings": [{"rfilename": n} for n in files]}).encode()
+            else:
+                body = files[name]
+            if name == "model.bin":
+                time.sleep(.7)                  # the biggest file is often the last to start
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Content-Type", "application/json" if listing else "application/octet-stream")
+            self.send_header("X-Repo-Commit", commit)
+            self.send_header("ETag", f'"{list(files).index(name) if name in files else 99:040x}"')
+            self.end_headers()
+            if self.command == "HEAD":
+                return
+            site.got.append(name)
+            try:
+                for at in range(0, len(body), MB):
+                    if at:
+                        time.sleep(.6)
+                    self.wfile.write(body[at:at + MB])
+            except OSError:
+                site.cut_off.set()              # the client hung up
+        do_HEAD = do_GET
+
+        def log_message(self, *a): pass
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    _hugging_face_is_at(f"http://127.0.0.1:{srv.server_port}", monkeypatch)
+    yield site
+    srv.shutdown()
+    srv.server_close()
+
+
+def test_speech_model_download_shows_its_progress(model_site, tmp_path, monkeypatch):
+    from faster_whisper.utils import download_model
+    seen = []
+    asr.download_model("o/m", tmp_path, lambda part, text: seen.append((part, text)))
+    parts = [p for p, text in seen]
+    assert len(set(parts)) >= 3 and parts == sorted(parts) and parts[-1] <= 1, seen     # the bar never goes back
+    assert {text.split(" of ")[1] for p, text in seen if text} == {"4 MB. This is needed only once."}
+    folder = download_model("o/m", cache_dir=str(tmp_path), local_files_only=True)      # the speech library finds it there
+    assert sorted(p.name for p in Path(folder).iterdir()) == ["config.json", "model.bin", "tokenizer.json", "vocabulary.txt"]
+    model_site.got.clear()
+    asr.download_model("o/m", tmp_path, lambda *a: None)
+    assert "model.bin" not in model_site.got                    # only once
+    _hugging_face_is_at("http://127.0.0.1:9", monkeypatch)
+    asr.download_model("o/m", tmp_path, lambda *a: None)        # and then it works when Hugging Face is down
+
+
+def test_cancel_stops_the_speech_model_download(model_site, tmp_path):
+    import time
+    pressed = []
+
+    def cancel_once_it_runs(part, text):
+        if part:
+            pressed.append(time.time())
+            raise InterruptedError("cancelled")
+    with pytest.raises(InterruptedError):
+        asr.download_model("o/m", tmp_path, cancel_once_it_runs)
+    assert time.time() - pressed[0] < .3                        # at once, not at the end of the download
+    assert model_site.cut_off.wait(5)                           # and it doesn't carry on in the background
+    for _ in range(100):
+        if not list(tmp_path.rglob("*.incomplete")):
+            break
+        time.sleep(.05)
+    assert not list(tmp_path.rglob("*.incomplete")) and not list(tmp_path.rglob("model.bin"))
+
+
+def test_speech_model_download_without_internet_is_explained(tmp_path, monkeypatch):
+    import socket
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))                                # nothing listens here
+        _hugging_face_is_at(f"http://127.0.0.1:{s.getsockname()[1]}", monkeypatch)
+        with pytest.raises(RuntimeError, match="speech model couldn't be downloaded.*internet connection"):
+            asr.download_model("o/m", tmp_path, lambda *a: None)
+
+
+def test_own_speech_model_folder_is_not_downloaded(tmp_path):
+    asr.download_model(str(tmp_path), tmp_path, lambda *a: pytest.fail("nothing to report"))
 
 
 # --- updates ----------------------------------------------------------------------------------------------

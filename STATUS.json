@@ -58,6 +58,12 @@
   },
   {
    "group": "Core (slice 1)",
+   "name": "Speech model download: progress and cancel",
+   "status": "real",
+   "note": "real 78 MB model from Hugging Face"
+  },
+  {
+   "group": "Core (slice 1)",
    "name": "Transcription checkpoints (resume mid-stream)",
    "status": "synthetic"
   },
@@ -179,7 +185,7 @@
   },
   {
    "group": "Repo",
-   "name": "Setup script + automated tests (134)",
+   "name": "Setup script + automated tests (139)",
    "status": "built",
    "note": "pytest tests/ ~1.5 min; no network/model needed"
   }

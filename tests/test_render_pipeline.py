@@ -66,7 +66,7 @@ def test_a_10_bit_stream_gives_a_clip_every_phone_can_play(layout, tmp_path):
     assert [s["pix_fmt"] for s in probe_streams(mp4)["streams"]] == ["yuv420p"]
 
 
-def test_pipeline_end_to_end_with_cancel_and_resume(stream, settings):
+def test_pipeline_end_to_end_with_cancel_and_resume(stream, settings, monkeypatch):
     lang = langs.get("ml")
     info = source.probe(str(stream), settings)
     vdir = pipeline.storage(settings) / "videos" / info["id"]
@@ -74,6 +74,8 @@ def test_pipeline_end_to_end_with_cancel_and_resume(stream, settings):
     tr = make_transcript(60)
     (asr.transcript_path(vdir, "ml", "test")).write_text(json.dumps(tr, ensure_ascii=False), encoding="utf-8")
     job = {"id": 1, "created": 0, "url": str(stream), "lang": "ml", "options": {}}
+
+    monkeypatch.setattr(asr, "download_model", lambda *a: pytest.fail("the transcript is there, so no model is needed"))
 
     # 1) cancel right after the clips are picked
     seen = []
@@ -193,8 +195,25 @@ def test_damaged_transcript_fetches_the_audio_again(stream, settings, monkeypatc
     job, vdir = _job_with_transcript(stream, settings)
     asr.transcript_path(vdir, "ml", "test").write_bytes(b"\0" * 300)
     monkeypatch.setattr(render, "render_clip", lambda *a, **k: None)
+    monkeypatch.setattr(asr, "download_model", lambda model, folder, report: report(.5, "2 of 4 MB"))
     monkeypatch.setattr(asr, "transcribe", lambda wav, *a: make_transcript(60) if wav.exists() else pytest.fail("no audio"))
-    assert len(pipeline.run(job, settings, lambda *a, **k: None, lambda: False)) == 2
+    seen = []
+    assert len(pipeline.run(job, settings, lambda *a, **k: seen.append(a), lambda: False)) == 2
+    assert ("model", .5, "2 of 4 MB") in seen                   # the model download is a step of its own on the page
+
+
+def test_cancel_is_noticed_during_the_model_download(stream, settings, monkeypatch):
+    job, vdir = _job_with_transcript(stream, settings)
+    asr.transcript_path(vdir, "ml", "test").unlink()
+    asked = []
+
+    def slow_download(model, folder, report):
+        asked.append(model)
+        report(.5, "2 of 4 MB")
+        pytest.fail("cancel was ignored")
+    monkeypatch.setattr(asr, "download_model", slow_download)
+    with pytest.raises(InterruptedError):
+        pipeline.run(job, settings, lambda *a, **k: None, lambda: bool(asked))
 
 
 def test_retry_picks_again_after_no_moments(stream, settings, monkeypatch):

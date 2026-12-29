@@ -49,7 +49,7 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const clock = t => { t = Math.floor(t || 0); const p = n => String(n).padStart(2, "0");
   return t >= 3600 ? `${Math.floor(t / 3600)}:${p(Math.floor(t / 60) % 60)}:${p(t % 60)}` : `${Math.floor(t / 60)}:${p(t % 60)}`; };
 const day = s => new Date(s * 1000).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-const STAGES = { check: "Checking the link", audio: "Downloading the audio", chat: "Reading the chat", transcribe: "Writing down the speech",
+const STAGES = { check: "Checking the link", audio: "Downloading the audio", chat: "Reading the chat", model: "Getting the speech model", transcribe: "Writing down the speech",
   pick: "Choosing the moments", video: "Downloading the clips", render: "Making the clips" };
 const ENDS = { queued: "Waiting to start", done: "Done", error: "Stopped by a problem", rejected: "Can't be used", cancelled: "Cancelled" };
 const status = j => j.status === "running" ? `${STAGES[j.stage] || "Starting"}, ${Math.round(j.progress * 100)}%` : ENDS[j.status] || j.status;

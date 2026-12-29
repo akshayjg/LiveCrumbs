@@ -33,7 +33,8 @@ def run(job, settings, report, should_stop):
     model_id = asr.model_for(lang, settings)
     tpath = asr.transcript_path(vdir, lang["code"], model_id)
     wav = vdir / source.WAV_NAME
-    if not (read_json(tpath) and info.get("duration")):       # otherwise nothing below needs the audio
+    have_transcript = bool(read_json(tpath))
+    if not (have_transcript and info.get("duration")):      # otherwise nothing below needs the audio
         step("audio", 0, "downloading audio")
         def dl_hook(d):
             if d.get("status") == "downloading":
@@ -59,7 +60,10 @@ def run(job, settings, report, should_stop):
         else:                                   # not saved: the replay may appear on YouTube later
             hype = {"messages": 0, "scores": [], "peaks": [], "note": "no chat replay"}
 
-    step("transcribe", 0, f"loading speech model {model_id} (first use downloads it)")
+    if not have_transcript:
+        step("model")
+        asr.download_model(model_id, root / "models", lambda f, m: step("model", f, m))
+    step("transcribe", 0, "loading the speech model")
     transcript = asr.transcribe(wav, lang, settings, tpath, lambda f, m: step("transcribe", f, m), should_stop)
 
     step("pick", 0, "choosing moments")

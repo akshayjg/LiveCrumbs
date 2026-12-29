@@ -2,7 +2,9 @@
 Long audio is done in ~10-minute chunks cut at quiet moments; progress is saved after every chunk,
 so a cancelled or crashed transcription resumes at the last finished chunk."""
 import gc
+import os
 import re
+import threading
 import time
 import wave
 
@@ -43,6 +45,60 @@ def _quiet_cut(wf, target, total, search=15.0, win=0.4):
         return target
     e = np.convolve(a * a, np.ones(n, np.float32), "valid")[::160]   # 10 ms hops
     return round(lo + (int(np.argmin(e)) * 160 + n / 2) / SR, 2)
+
+
+def download_model(model_id, folder, report):
+    """Get the speech model into `folder`, unless it is there. report(part done 0-1, message) is called twice a second;
+    it may raise InterruptedError to stop. A stopped download starts from the beginning the next time."""
+    if os.path.isdir(model_id):
+        return
+    from faster_whisper.utils import _MODELS
+    from huggingface_hub import constants, snapshot_download
+    from huggingface_hub.errors import DryRunError
+    from tqdm import tqdm
+    constants.DOWNLOAD_CHUNK_SIZE = 1 << 20     # 1 MB; its own 10 MB is over a minute without news on a slow line
+    constants.HF_HUB_DISABLE_XET = True         # its other way to download can't be stopped halfway
+    sizes, bars, stop, failed = [], [], threading.Event(), []
+
+    class Bar(tqdm):
+        """Counts, but prints nothing. The library makes one bar for the files and two for the bytes."""
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **{**kwargs, "disable": True})
+            if kwargs.get("unit") == "B":
+                bars.append(self)
+
+        def update(self, n=1):
+            if stop.is_set():
+                raise InterruptedError("cancelled")
+            self.n += n or 0
+
+    def work():
+        def get(**options):
+            return snapshot_download(_MODELS.get(model_id, model_id), cache_dir=str(folder), tqdm_class=Bar, allow_patterns=[
+                "config.json", "preprocessor_config.json", "model.bin", "tokenizer.json", "vocabulary.*"], **options)
+        try:
+            try:                                # the bars learn a file's size only when it starts, so ask for all of them first
+                sizes.extend(f.file_size or 0 for f in get(dry_run=True) if f.will_download)
+            except DryRunError:                 # Hugging Face can't be reached; that is fine if the model is already here
+                pass
+            get()
+        except Exception as e:
+            failed.append(e)
+    thread = threading.Thread(target=work, daemon=True)
+    thread.start()
+    try:
+        while thread.is_alive():
+            thread.join(.5)
+            done, total = max((b.n for b in bars), default=0), sum(sizes)
+            if total:
+                report(min(1.0, done / total), f"{done / 1e6:.0f} of {total / 1e6:.0f} MB. This is needed only once.")
+            else:
+                report(0, "")
+    finally:
+        stop.set()                              # after a cancel, the thread ends at its next piece
+    if failed:
+        raise RuntimeError("The speech model couldn't be downloaded. Check your internet connection and the free space on "
+                           "your disk, then try again.") from failed[0]
 
 
 def transcribe(wav, lang, settings, out_path, progress=None, should_stop=None, chunk_s=600.0):
