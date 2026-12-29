@@ -98,6 +98,29 @@ def test_settings_round_trip_and_checks(web):
     assert cfg.load()["clip_min_s"] == 20
 
 
+def test_one_damaged_stream_does_not_hide_the_others(web, done_job):
+    bad = web.store.add("https://youtu.be/b", "ml", {})
+    root = cfg.storage()
+    vdir, jdir = root / "videos" / "b", root / "jobs" / "0002_0"
+    for folder, names in ((vdir, ("info.json", "hype.lag8.json", "transcript.ml.test.json")), (jdir, ("picks.json",))):
+        folder.mkdir(parents=True)
+        for name in names:
+            (folder / name).write_bytes(b"\0" * 300)
+    web.store.update(bad, status="done", video_dir=str(vdir), job_dir=str(jdir))
+    assert {j["id"]: j["clips"] for j in web.get("/api/state").json()["jobs"]} == {bad: 0, done_job: 1}
+    assert web.get(f"/api/jobs/{bad}").json()["clips"] == []
+
+
+def test_a_folder_that_cannot_be_written_is_refused(web, tmp_path):
+    s = web.get("/api/settings").json()["values"]
+    locked = tmp_path / "locked"
+    (locked / "in-use.lock").mkdir(parents=True)                # the folder exists, but this file can't be opened
+    r = web.put("/api/settings", json={**s, "storage_dir": str(locked)})
+    assert r.status_code == 422 and "can't be used" in r.json()["detail"]
+    assert cfg.load()["storage_dir"] == s["storage_dir"]
+    assert web.put("/api/settings", json={**s, "storage_dir": str(tmp_path / "fine")}).json() == {"restart": True}
+
+
 def test_cancel_and_retry(web):
     jid = web.store.add("u", "ml")
     web.post(f"/api/jobs/{jid}/cancel")
@@ -163,6 +186,27 @@ def test_a_second_copy_cannot_use_the_same_folder(tmp_path, monkeypatch):
     store.claimed.close()                       # the first copy ends
     app.serve(None, 7861)[1].claimed.close()
     assert started == [1, 1]
+
+
+def test_starts_with_the_normal_folder_when_the_saved_one_is_gone(tmp_path, monkeypatch):
+    import app
+    monkeypatch.setattr(cfg, "SETTINGS_FILE", tmp_path / "settings.json")
+    monkeypatch.setitem(cfg.DEFAULTS, "storage_dir", str(tmp_path / "normal"))
+    monkeypatch.setattr(jobs.Worker, "start", lambda self: None)
+    (tmp_path / "a file").touch()
+    gone = str(tmp_path / "a file" / "clips")                   # can't be made, like a folder on an unplugged drive
+    cfg.save({"storage_dir": gone})
+    server, store = app.serve(None, 7860)
+    try:
+        state = TestClient(server.config.app, base_url=HOME).get("/api/state").json()
+        assert gone in state["notice"] and store.path == str(tmp_path / "normal" / "app.db")
+        assert cfg.load()["storage_dir"] == gone                # kept: it works again once the drive is back
+    finally:
+        store.claimed.close()
+    cfg.save({"storage_dir": str(tmp_path / "normal")})
+    server, store = app.serve(None, 7860)
+    store.claimed.close()
+    assert TestClient(server.config.app, base_url=HOME).get("/api/state").json()["notice"] == ""
 
 
 @pytest.mark.parametrize("window, seconds_open, status, expected", [

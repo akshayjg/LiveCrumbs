@@ -24,7 +24,7 @@ def ffmpeg(*args, cwd=None):
 
 
 def probe_streams(path):
-    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,width,height:format=duration",
+    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,width,height,pix_fmt:format=duration",
                           "-of", "json", str(path)], capture_output=True, text=True, check=True).stdout
     return json.loads(out)
 

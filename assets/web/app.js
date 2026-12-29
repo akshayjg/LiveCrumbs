@@ -113,6 +113,7 @@ function home() {
       url.value = ""; await refresh(); location.hash = `#/stream/${id}`;
     } finally { go.disabled = false; }
   }); } },
+    state.notice ? h("p", { className: "notice", role: "alert" }, state.notice) : "",
     h("h1", {}, h("label", { htmlFor: "url" }, "Paste a finished live stream")),
     h("div", { className: "linkbox" }, url, go),
     h("div", { className: "options" }, lang, count, layout, state.gemini ? extra : ""),
@@ -152,7 +153,7 @@ async function studio(id) {
 
   function drawHead() {
     const act = path => () => attempt(async () => { await api(`/jobs/${id}/${path}`, "POST"); await refresh(); });
-    const button = active(job) ? h("button", { onclick: act("cancel") }, "Cancel") : job.status !== "done" ? h("button", { onclick: act("retry") }, "Try again") : "";
+    const button = active(job) ? h("button", { onclick: act("cancel") }, "Cancel") : job.status !== "done" || !job.clips.length ? h("button", { onclick: act("retry") }, "Try again") : "";
     head.replaceChildren(h("a", { className: "back", href: "#/", ariaLabel: "Back to your streams" }, icon("back")), h("h1", {}, shortName(job)), button);
   }
   const line = progressLine(), what = h("strong"), detail = h("p"), stay = h("p", {}, state.own_window ? "You can close this window. The work carries on; open LiveCrumbs again to check on it." : "You can close this tab. Keep the app's black window open.");

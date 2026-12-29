@@ -6,7 +6,7 @@ import time
 
 from . import chat
 from .asr import fmt
-from .settings import gemini_key
+from .settings import gemini_key, read_json, write_json
 
 GEMINI_TIMEOUT_MS = 300_000     # the library's own default is to wait forever
 EDGE_PAD_S = 0.25    # silence kept around a clip, so words aren't cut off abruptly
@@ -67,10 +67,9 @@ def _gemini(prompt, model, cache_dir, usable=bool):
     """Only replies that pass `usable` are cached, so a retry can ask again."""
     key = hashlib.sha256((model + "\n" + prompt).encode("utf-8")).hexdigest()[:24]
     cache = cache_dir / f"llm_{key}.json"
-    if cache.exists():
-        data = json.loads(cache.read_text(encoding="utf-8"))
-        if usable(data):
-            return data
+    data = read_json(cache)
+    if data and usable(data):
+        return data
     from google import genai
     from google.genai import errors, types
     client = genai.Client(api_key=gemini_key(), http_options=types.HttpOptions(timeout=GEMINI_TIMEOUT_MS))
@@ -89,7 +88,10 @@ def _gemini(prompt, model, cache_dir, usable=bool):
             if getattr(e, "code", None) in (429, 500, 503) and attempt < 3:
                 time.sleep(10 * (attempt + 1) ** 2)   # 10, 40, 90 s
                 continue
-            raise
+            why = ("Gemini's free limit is reached. Try again later" if e.code == 429
+                   else f"Gemini has a problem just now (error {e.code}). Try again later" if e.code >= 500
+                   else f"Gemini refused (error {e.code}). Check the Gemini key and model in Settings")
+            raise RuntimeError(why + ", or choose This PC only in Settings. The transcript is kept.") from e
         except ValueError as e:
             if attempt < 3:
                 continue
@@ -98,7 +100,7 @@ def _gemini(prompt, model, cache_dir, usable=bool):
             raise RuntimeError("Gemini didn't answer. Check the internet connection, then try again; "
                                "the transcript is kept.") from e
     if usable(data):
-        cache.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        write_json(cache, data)
     return data
 
 

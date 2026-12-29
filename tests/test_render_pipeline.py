@@ -54,6 +54,18 @@ def test_cut_is_frame_accurate(tmp_path):
     assert _brightness(mp4, 2.9, job) > 180
 
 
+@pytest.mark.parametrize("layout", ["crop", "blur"])
+def test_a_10_bit_stream_gives_a_clip_every_phone_can_play(layout, tmp_path):
+    src = tmp_path / "hdr.mkv"
+    ffmpeg("-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=2", "-pix_fmt", "yuv420p10le", "-c:v", "libx264",
+           "-preset", "ultrafast", str(src))
+    render.ensure_font(tmp_path, langs.font_file(langs.get("ml")))
+    (tmp_path / "c.ass").write_text(captions.build_ass([], 1, "Noto Sans Malayalam"), encoding="utf-8")
+    mp4, _ = render.render_clip(src, 0.0, 0, 1, tmp_path, "c", layout=layout, threads=2)
+    assert [s["pix_fmt"] for s in probe_streams(src)["streams"]] == ["yuv420p10le"]
+    assert [s["pix_fmt"] for s in probe_streams(mp4)["streams"]] == ["yuv420p"]
+
+
 def test_pipeline_end_to_end_with_cancel_and_resume(stream, settings):
     lang = langs.get("ml")
     info = source.probe(str(stream), settings)
@@ -152,6 +164,37 @@ def test_edited_captions_are_rendered_and_the_original_is_kept(stream, settings)
     length = clips[0]["end"] - clips[0]["start"]
     assert float(probe_streams(now["file"])["format"]["duration"]) == pytest.approx(length, abs=0.15)
     assert pipeline.job_clips(jdir)[1]["file"].endswith("clip_02.mp4")      # the other clip is untouched
+
+
+def test_damaged_files_are_made_again(stream, settings, monkeypatch):
+    job, vdir = _job_with_transcript(stream, settings)
+    jdir = pipeline.storage(settings) / "jobs" / "0001_0"
+    rendered = []
+
+    def fake_render(src, offset, start, end, job_dir, clip_id, *a):
+        rendered.append(clip_id)
+        (job_dir / f"{clip_id}.mp4").write_bytes(b"video")
+    monkeypatch.setattr(render, "render_clip", fake_render)
+    first = pipeline.run(job, settings, lambda *a, **k: None, lambda: False)
+    for f in (jdir / "picks.json", vdir / "info.json", *vdir.glob("hype.lag*.json")):
+        f.write_bytes(b"\0" * 300)
+    (jdir / "clip_01.mp4").write_bytes(b"old video")
+    assert pipeline.run(job, settings, lambda *a, **k: None, lambda: False) == first
+    assert rendered == ["clip_01", "clip_02"] * 2               # old clips may not match the new picks
+    assert (jdir / "old_clip_01.mp4").read_bytes() == b"old video"      # but nobody's video is thrown away
+    assert len(pipeline.job_clips(jdir)) == 2
+
+    (vdir / "info.json").write_bytes(b"\0" * 300)               # caption editing needs this one too
+    edit.save({**job, "job_dir": str(jdir), "video_dir": str(vdir)}, "clip_01", [[0, 2, "hi"]], "", settings)
+    assert rendered[-1] == "clip_01_edit1"
+
+
+def test_damaged_transcript_fetches_the_audio_again(stream, settings, monkeypatch):
+    job, vdir = _job_with_transcript(stream, settings)
+    asr.transcript_path(vdir, "ml", "test").write_bytes(b"\0" * 300)
+    monkeypatch.setattr(render, "render_clip", lambda *a, **k: None)
+    monkeypatch.setattr(asr, "transcribe", lambda wav, *a: make_transcript(60) if wav.exists() else pytest.fail("no audio"))
+    assert len(pipeline.run(job, settings, lambda *a, **k: None, lambda: False)) == 2
 
 
 def test_retry_picks_again_after_no_moments(stream, settings, monkeypatch):

@@ -6,7 +6,7 @@ A local web app: a small FastAPI server and a plain HTML/CSS/JS page, with no bu
 - Run the app: `run.bat` (opens http://127.0.0.1:7860).
 - Build the standalone app: `build.bat` (makes `dist/LiveCrumbs`; its data lives in `%LOCALAPPDATA%/LiveCrumbs`).
 - Set up: `setup.bat` (needs Python 3.11 or 3.12 and ffmpeg with libass).
-- Test: `.venv\Scripts\python -m pytest tests`. About 30 s; no network, no speech model.
+- Test: `.venv\Scripts\python -m pytest tests`. About 1.5 minutes; no network, no speech model.
 - Run the tests after every change. Add a test for each new pipeline stage or bug fix.
 
 ## The user's decisions (keep to them)
@@ -28,13 +28,14 @@ A local web app: a small FastAPI server and a plain HTML/CSS/JS page, with no bu
 - `../app.py`: the web server (JSON under `/api`, clips under `/media`). It refuses requests from other websites, because they can reach 127.0.0.1 too.
 - `../desktop.py`: the standalone app: the same server on port 7861, shown in an Edge app window. The user wants both ways kept: the app, and the web app run from the code for people who don't trust an `.exe`.
 - `../assets/web/`: the page. Look: modern and minimalist, as the user asked: black, white and one orange accent, hairlines instead of boxes, Anek typeface, follows the Windows light or dark setting. Not Apple-looking. Before adding anything to a screen, ask whether it can be left out. No outside fonts or files; use `textContent`, never `innerHTML`, for titles and captions.
-- `source.py`: yt-dlp gate, audio, chat replay, section-only video downloads.
+- `source.py`: yt-dlp gate, audio, chat replay, section-only video downloads. `explain()` turns yt-dlp errors into plain messages.
 - `asr.py`: faster-whisper on CPU int8. ~10-min chunks cut at quiet points, with a checkpoint after each chunk.
 - `chat.py`: hype curve from the chat replay. Message rate is shifted back by the reaction lag and divided by a rolling median.
 - `picker.py`: Gemini (JSON schema, retry, response cache) or the offline heuristic. `snap()` validates every clip and pads its edges into silence.
 - `captions.py`: ASS subtitles (libass + HarfBuzz shape Indic conjuncts).
 - `render.py`: ffmpeg runs with cwd = the job folder and relative paths, so Windows paths never enter the filtergraph.
 - `pipeline.py`: each stage writes a file and is skipped if it exists, which is how resume works.
+  - `read_json` (in `settings.py`) treats a damaged file as missing, so that stage runs again.
   - Video files are shared in `videos/<id>/`.
   - Job files are in `jobs/<id>_<created>/`.
 - `edit.py`: caption editing. Reads and rewrites the clip's own `.ass`, then renders `clip_XX_edit<n>.*` (a new name, so the browser can't show a cached video). The original files stay as they are.
@@ -43,12 +44,11 @@ A local web app: a small FastAPI server and a plain HTML/CSS/JS page, with no bu
 
 ## Status (2026-11-12)
 Slice 1 of 6 is built.
-- **Tested on real YouTube:** the live-stream gate, audio download, section download.
+- **Tested on real YouTube:** the live-stream gate, audio download, section download, chat replay download.
 - **Tested only on synthetic data:**
   - Malayalam model: it loads and runs at 2.85x real time on a Ryzen 5 5500U. Accuracy unknown.
   - Gemini, with a fake client. The model id `gemini-3.8-flash` hasn't been confirmed by a real call.
   - Chat hype, captions, render, queue, UI.
-- **Built but never run:** chat replay download.
 - **Next:** the user runs a real Malayalam stream on another PC (maybe a university-managed HP Z1). Fix what that turns up, then build slice 2.
 
 ## Plan
@@ -69,7 +69,6 @@ Slice 1 of 6 is built.
 
 Also planned:
 - storage cleanup in the UI
-- clear error when the Gemini model id is wrong
 
 ## Known open issues
 - "unsupported content type": seen by the user. Where it appeared is still unknown.

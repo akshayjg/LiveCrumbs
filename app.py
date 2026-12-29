@@ -20,6 +20,7 @@ from cf import captions, edit, jobs, langs, picker, pipeline, settings as cfg
 PORT = 7860
 LAYOUTS = ("blur", "crop")
 WAVE_BARS = 120
+LOCK = "in-use.lock"
 # settings the page may change: (type, lowest, highest) or the allowed values
 NUMBERS = {"cpu_threads": (int, 1, 64), "clip_count": (int, 1, 15), "clip_min_s": (int, 5, 600), "clip_max_s": (int, 5, 600),
            "section_pad_s": (float, 0, 60), "caption_size": (int, 20, 200), "caption_max_chars": (int, 8, 80),
@@ -52,7 +53,7 @@ def check_settings(values):
     if not out["storage_dir"] or not out["gemini_model"]:
         raise ValueError("The storage folder and the Gemini model can't be blank.")
     try:
-        Path(out["storage_dir"]).mkdir(parents=True, exist_ok=True)     # a bad folder would stop the next start
+        open(cfg.storage(out) / LOCK, "a").close()                      # what the next start needs
     except OSError as e:
         raise ValueError(f"That storage folder can't be used: {e}")
     return out
@@ -119,8 +120,8 @@ def clip_details(j, c):
             "rows": rows, "on_clip": title, "video": media_url(j, c["file"]), "thumb": media_url(j, c["thumb"])}
 
 
-def create(store, worker, port=PORT, open_window=None):
-    """open_window: set by desktop.py, which shows the page in its own window."""
+def create(store, worker, port=PORT, open_window=None, notice=""):
+    """open_window: set by desktop.py, which shows the page in its own window. notice: a problem to show on the first screen."""
     app = FastAPI(title="LiveCrumbs", docs_url=None, redoc_url=None, openapi_url=None)
     own_hosts = (f"127.0.0.1:{port}", f"localhost:{port}")
     saving = threading.Lock()
@@ -153,7 +154,7 @@ def create(store, worker, port=PORT, open_window=None):
     @app.get("/api/state")
     def state():
         s = cfg.load()
-        return {"own_window": bool(open_window), "jobs": [job_summary(j) for j in store.list()], "gemini": picker_is_gemini(),
+        return {"own_window": bool(open_window), "notice": notice, "jobs": [job_summary(j) for j in store.list()], "gemini": picker_is_gemini(),
                 "langs": [{"code": c, "name": n} for n, c in langs.choices()],
                 "defaults": {"count": s["clip_count"], "layout": s["layout"]}}
 
@@ -261,7 +262,7 @@ def listen(port):
 def claim(folder):
     """One copy per storage folder: a second one (app and web app) would restart the job the first is working on.
     -> the locked file; keep it open. Windows frees it when the program ends, even after a crash."""
-    f = open(folder / "in-use.lock", "w")
+    f = open(folder / LOCK, "w")
     try:
         msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
     except OSError:
@@ -272,12 +273,20 @@ def claim(folder):
 
 def serve(sock, port, open_window=None):
     """Start the worker -> (server, store). Call server.run(sockets=[sock]) next."""
-    claimed = claim(cfg.storage())
-    store = jobs.Store(cfg.storage() / "app.db")
+    notice = ""
+    try:
+        folder = cfg.storage()
+        claimed = claim(folder)
+    except OSError:                             # an unplugged drive, for example. The setting is kept for when it is back
+        folder = cfg.storage(cfg.DEFAULTS)
+        claimed = claim(folder)
+        notice = (f"Your folder {cfg.load()['storage_dir']} can't be used right now, so LiveCrumbs is using {folder}. "
+                  "Your streams aren't deleted: connect the drive and restart LiveCrumbs, or choose another folder in Settings.")
+    store = jobs.Store(folder / "app.db")
     store.claimed = claimed
     worker = jobs.Worker(store)
     worker.start()      # only after the port is ours: a second copy must not touch the running job
-    return uvicorn.Server(uvicorn.Config(create(store, worker, port, open_window), log_level="warning")), store
+    return uvicorn.Server(uvicorn.Config(create(store, worker, port, open_window, notice), log_level="warning")), store
 
 
 def main():

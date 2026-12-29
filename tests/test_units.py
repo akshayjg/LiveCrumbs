@@ -12,6 +12,9 @@ from conftest import chat_line, make_transcript
 from cf import asr, captions, chat, edit, langs, picker, source
 
 
+DAMAGED = b"\0" * 300      # what a power cut can leave of a file that was just written
+
+
 # --- source: the "finished live streams only" gate ------------------------------------------------------
 @pytest.mark.parametrize("status,ok", [("was_live", True), ("local", True), ("is_live", False),
                                        ("is_upcoming", False), ("post_live", False), ("not_live", False),
@@ -97,6 +100,46 @@ def test_interrupted_audio_conversion_is_not_reused(tmp_path, monkeypatch):
     with pytest.raises(subprocess.CalledProcessError):
         source.download_audio({"local_path": "in.mp4"}, tmp_path)
     assert not (tmp_path / "audio.16k.wav").exists()            # a retry must convert again
+
+
+@pytest.mark.parametrize("youtube_says, user_reads", [
+    ("Sign in to confirm you\u2019re not a bot. Use --cookies-from-browser or --cookies for the authentication.", "blocking this connection"),
+    ("Sign in to confirm your age. This video may be inappropriate for some users. Use --cookies", "asks for a login"),
+    ("Private video. Sign in if you've been granted access to this video. Use --cookies", "is private"),
+    ("Join this channel to get access to members-only content like this video", "channel's members"),
+    ("Unable to download API page: Failed to resolve 'www.youtube.com' ([Errno 11001] getaddrinfo failed)", "internet connection"),
+    ("This video is unavailable", "This video is unavailable"),
+    ("Something new; please report this issue on  https://github.com/yt-dlp/yt-dlp/issues?q= , filling out", "Something new"),
+])
+def test_youtube_errors_are_plain(youtube_says, user_reads, monkeypatch):
+    import yt_dlp
+
+    class FakeYDL:
+        def __init__(self, opts): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+        def extract_info(self, url, download): self.download([url])
+        def download(self, urls): raise yt_dlp.utils.DownloadError("ERROR: [youtube] a-b_c1: " + youtube_says)
+    monkeypatch.setattr(yt_dlp, "YoutubeDL", FakeYDL)
+    with pytest.raises(source.GateError) as e:
+        source.probe("https://youtu.be/a-b_c1", {})
+    said = str(e.value)
+    assert user_reads in said and not any(x in said for x in ("--cookies", "ERROR", "a-b_c1", "github", "Errno")), said
+
+
+def test_download_errors_have_no_colour_codes(tmp_path, monkeypatch):
+    """The real yt-dlp, made to believe it writes to a colour console, against a port where nothing listens."""
+    import socket
+    import yt_dlp                                               # noqa: F401 (loads the module patched below)
+    monkeypatch.setattr(sys.modules["yt_dlp.YoutubeDL"], "supports_terminal_sequences", lambda stream: True)
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        link = {"webpage_url": f"http://127.0.0.1:{s.getsockname()[1]}/a.mp3"}
+        for download in (lambda: source.download_audio(link, tmp_path), lambda: source.fetch_section(link, tmp_path, 0, 5, {}),
+                         lambda: source.probe(link["webpage_url"], {})):
+            with pytest.raises(Exception) as e:
+                download()
+            assert "\x1b" not in str(e.value) and "internet connection" in str(e.value)
 
 
 # --- chat: replay parsing and hype curve ----------------------------------------------------------------
@@ -222,6 +265,30 @@ def test_gemini_retries_then_caches(monkeypatch, tmp_path):
     assert len(calls) == 3 and sleeps == [10]                   # one back-off, the empty reply retried at once
     assert picker._gemini("prompt", "m", tmp_path) == data      # second call: from cache
     assert len(calls) == 3
+
+
+@pytest.mark.parametrize("code, says", [(429, "free limit"), (403, "key"), (404, "model"), (503, "later")])
+def test_gemini_errors_are_plain(code, says, monkeypatch, tmp_path):
+    from google import genai
+    from google.genai import errors
+    error = errors.APIError(code, {"error": {"code": code, "status": "RESOURCE_EXHAUSTED", "message": "quota metric x"}})
+    monkeypatch.setattr(genai, "Client", _fake_client([error] * 4, []))
+    monkeypatch.setattr(picker.time, "sleep", lambda s: None)
+    monkeypatch.setenv("GOOGLE_API_KEY", "test-not-a-key")
+    with pytest.raises(RuntimeError) as e:
+        picker._gemini("prompt", "m", tmp_path)
+    said = str(e.value)
+    assert says in said and "This PC only" in said and "quota metric" not in said and "{" not in said
+
+
+def test_damaged_gemini_cache_is_asked_again(monkeypatch, tmp_path):
+    from google import genai
+    good = json.dumps({"clips": [{"start": 0, "end": 30, "title": "t", "reason": "r", "score": 50}]})
+    monkeypatch.setattr(genai, "Client", _fake_client([good, good], []))
+    monkeypatch.setenv("GOOGLE_API_KEY", "test-not-a-key")
+    data = picker._gemini("prompt", "m", tmp_path)
+    next(tmp_path.glob("llm_*.json")).write_bytes(DAMAGED)
+    assert picker._gemini("prompt", "m", tmp_path) == data
 
 
 def test_gemini_gives_up_on_garbage(monkeypatch, tmp_path):
@@ -411,6 +478,49 @@ def test_worker_maps_errors_to_statuses(tmp_path, monkeypatch):
     assert store.get(ids["stop"])["status"] == "cancelled"
 
 
+def test_messages_for_the_user_have_no_python_names(tmp_path, monkeypatch):
+    from cf import jobs
+    store = jobs.Store(tmp_path / "app.db")
+
+    def fake_run(job, *a):
+        raise (RuntimeError if job["url"] == "ours" else KeyError)("text")
+    monkeypatch.setattr(jobs.pipeline, "run", fake_run)
+    ours, unexpected = store.add("ours", "ml"), store.add("other", "ml")
+    for _ in range(2):
+        jobs.Worker(store).process(store.claim_next())
+    assert store.get(ours)["message"] == "text" and store.get(unexpected)["message"] == "KeyError: 'text'"
+
+
+def test_cancel_just_as_the_job_starts(tmp_path, monkeypatch):
+    """The worker takes the job right after cancel has looked at it: either it never starts, or the worker is told."""
+    from cf import jobs
+    store = jobs.Store(tmp_path / "app.db")
+    w, jid, look, taken = jobs.Worker(store), store.add("u", "ml"), store.get, []
+
+    def look_then_start(job_id):
+        job = look(job_id)
+        taken.append(store.claim_next())
+        return job
+    monkeypatch.setattr(store, "get", look_then_start)
+    w.cancel(jid)
+    taken.append(store.claim_next())
+    started = any(taken)
+    assert (jid in w.cancel_ids) == started and look(jid)["status"] == ("running" if started else "cancelled")
+
+
+def test_cancel_reaches_a_running_job_only(tmp_path):
+    from cf import jobs
+    store = jobs.Store(tmp_path / "app.db")
+    w, jid = jobs.Worker(store), store.add("u", "ml")
+    store.claim_next()
+    w.cancel(jid)
+    assert w.cancel_ids == {jid} and store.get(jid)["status"] == "running"
+    w.cancel_ids.clear()
+    store.update(jid, status="done")
+    w.cancel(jid)                                               # a leftover id would stop the next "Try again"
+    assert not w.cancel_ids and store.get(jid)["status"] == "done"
+
+
 def test_restart_requeues_running_jobs(tmp_path):
     from cf import jobs
     s = jobs.Store(tmp_path / "app.db")
@@ -508,6 +618,10 @@ def test_transcription_resumes_with_the_right_times(tmp_path, monkeypatch):
     assert not out.exists()
     first = pieces[0]
     segs = asr.transcribe(*args, chunk_s=40)["segments"]
+    out.write_bytes(DAMAGED)                                    # a damaged transcript or checkpoint is made again
+    out.with_suffix(".partial.json").write_bytes(DAMAGED)
+    assert asr.transcribe(*args, chunk_s=40)["segments"] == segs
+    del pieces[4:]
     begins = [0, first, first + pieces[2]]                      # pieces[1] was cut short, so pieces[2] repeats it
     assert len(pieces) == 4 and pieces[1] == pieces[2] and sum(pieces) - pieces[1] == pytest.approx(90)
     assert [s["start"] for s in segs] == pytest.approx([b + 1 for b in begins], abs=.01)

@@ -69,7 +69,7 @@ LiveCrumbs saves the key encrypted for your Windows account on this PC and never
 | "Google didn't accept this key" | A new key can take a minute to start working. Wait, then paste it again. Check that you copied all of it. |
 | "The key works, but Google has no model called ..." | The key is saved. Change **Settings > Technical > Gemini model** to a model from [Google's list](https://aistudio.google.com/docs/pricing). |
 | Google asks you to verify the project or your phone | Follow its steps; some accounts need this for the free tier. |
-| A job fails with error 429 | You have probably reached the free limit. Daily limits reset at midnight Pacific time (12:30 or 13:30 in India); [see yours here](https://aistudio.google.com/rate-limit). Click **Try again** later, or choose **This PC only** first to finish without Gemini. |
+| "Gemini's free limit is reached" | Daily limits reset at midnight Pacific time (12:30 or 13:30 in India); [see yours here](https://aistudio.google.com/rate-limit). Click **Try again** later, or choose **This PC only** first to finish without Gemini. |
 
 ## Fixing captions
 Open a stream and pick a clip, from the pictures or from the marked parts of the timeline. Its captions are beside the video: change the text or times, then click **Update video**. Unsaved changes are kept while you look at other clips, but not when you close or reload the page. The original clip is kept in the job folder; the edited one is `clip_XX_edit<n>.mp4`, and only the latest edit is kept.
@@ -77,7 +77,9 @@ Open a stream and pick a clip, from the pictures or from the marked parts of the
 ## How a job runs
 check link (only `was_live` is accepted) → download audio → chat replay → hype curve → transcribe → pick moments → download only those video sections → render 9:16 + captions.
 
-Each stage saves a file. **Try again** after a crash or cancel skips finished stages.
+Each stage saves a file. **Try again** after a crash or cancel skips finished stages. A damaged file counts as missing, so its stage runs again; clips made before that are kept in the job folder as `old_clip_XX.*`.
+
+If the storage folder can't be used at the start (an unplugged drive), LiveCrumbs opens with its normal folder and says so on the first screen.
 
 | Folder (inside the storage folder) | Contents |
 |---|---|
@@ -107,18 +109,20 @@ Run `setup.bat` once, then `build.bat`. The result is the folder `dist\LiveCrumb
 .venv\Scripts\python -m pip install -r requirements-dev.txt
 .venv\Scripts\python -m pytest tests
 ```
-The tests take about 30 s and need no network and no speech model. Test videos are generated with ffmpeg, and a pre-written Malayalam transcript stands in for Whisper.
+The tests take about a minute and a half and need no network and no speech model. Test videos are generated with ffmpeg, and a pre-written Malayalam transcript stands in for Whisper.
 - `tests/test_units.py`:
   - live-stream gate and links
   - cancelling a download (local web server)
   - chat replay parsing and hype
   - clip validation
-  - Gemini retry and cache (fake client)
+  - Gemini retry, cache and error messages (fake client)
+  - YouTube error messages
+  - damaged files
   - captions and caption edits
   - language config
   - quiet-point chunking
   - job queue
-- `tests/test_app.py`: the web server, including refusing other websites
+- `tests/test_app.py`: the web server, including refusing other websites and a storage folder that can't be used
 - `tests/test_render_pipeline.py`:
   - frame-accurate cuts
   - a full pipeline run that is cancelled, resumed and re-run

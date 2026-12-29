@@ -1,25 +1,12 @@
 """Link -> clips. Each stage writes a file and is skipped if that file exists, so a crashed or cancelled
 job resumes where it stopped. Video-level files (audio, chat, transcript) are shared by all jobs for
 the same video; job-level files (picks, renders) live in jobs/<job_id>/."""
-import json
 import re
 import traceback
 from pathlib import Path
 
 from . import asr, captions, chat, langs, picker, render, source
-from .settings import storage
-
-
-def read_json(p, default=None):
-    p = Path(p)
-    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else default
-
-
-def write_json(p, data):
-    p = Path(p)
-    tmp = p.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-    tmp.replace(p)
+from .settings import read_json, storage, write_json
 
 
 def run(job, settings, report, should_stop):
@@ -46,7 +33,7 @@ def run(job, settings, report, should_stop):
     model_id = asr.model_for(lang, settings)
     tpath = asr.transcript_path(vdir, lang["code"], model_id)
     wav = vdir / source.WAV_NAME
-    if not (tpath.exists() and info.get("duration")):       # otherwise nothing below needs the audio
+    if not (read_json(tpath) and info.get("duration")):       # otherwise nothing below needs the audio
         step("audio", 0, "downloading audio")
         def dl_hook(d):
             if d.get("status") == "downloading":
@@ -85,6 +72,8 @@ def run(job, settings, report, should_stop):
             c["hype"] = chat.score_at(hype, c["start"], c["end"])
         if not clips:                           # raised before saving, so a retry picks again
             raise RuntimeError("no usable moments found (transcript empty or too short)")
+        for old in list(jdir.glob("clip_*")):   # only after a damaged picks.json: they may not match the new picks
+            old.replace(jdir / f"old_{old.name}")
         write_json(picks_file, clips)
 
     font = langs.font_file(lang)

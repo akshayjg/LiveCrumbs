@@ -1,8 +1,8 @@
 {
  "phase": "Slice 1 of 6: link → captioned clips",
- "now": "Pushed to GitHub. Waiting for the real-stream test on the other PC.",
+ "now": "Audit fixes committed, not pushed yet. Waiting for the real-stream test on the other PC.",
  "eta": "Per stream on CPU: ~3 h of processing per 1 h of stream (measured). Slice 1 done apart from real-stream tests.",
- "updated": "2026-11-12 18:36",
+ "updated": "2026-12-29 15:10",
  "features": [
   {
    "group": "Core (slice 1)",
@@ -25,8 +25,8 @@
   {
    "group": "Core (slice 1)",
    "name": "Chat replay download",
-   "status": "built",
-   "note": "needs a real finished stream"
+   "status": "real",
+   "note": "3.6 h public stream, 5,280 messages"
   },
   {
    "group": "Core (slice 1)",
@@ -173,9 +173,9 @@
   },
   {
    "group": "Repo",
-   "name": "Setup script + automated tests (101)",
+   "name": "Setup script + automated tests (124)",
    "status": "built",
-   "note": "pytest tests/ ~30 s; no network/model needed"
+   "note": "pytest tests/ ~1.5 min; no network/model needed"
   }
  ]
 }

@@ -2,7 +2,6 @@
 Long audio is done in ~10-minute chunks cut at quiet moments; progress is saved after every chunk,
 so a cancelled or crashed transcription resumes at the last finished chunk."""
 import gc
-import json
 import re
 import time
 import wave
@@ -10,6 +9,7 @@ import wave
 import numpy as np
 
 from . import langs
+from .settings import read_json, storage, write_json
 
 SR = 16000
 
@@ -42,21 +42,14 @@ def _quiet_cut(wf, target, total, search=15.0, win=0.4):
     return round(lo + (int(np.argmin(e)) * 160 + n / 2) / SR, 2)
 
 
-def _save(path, data):
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(path)
-
-
 def transcribe(wav, lang, settings, out_path, progress=None, should_stop=None, chunk_s=600.0):
-    if out_path.exists():
-        return json.loads(out_path.read_text(encoding="utf-8"))
+    done = read_json(out_path)
+    if done:
+        return done
     from faster_whisper import WhisperModel
-
-    from .settings import storage
     model_id = model_for(lang, settings)
     part_path = out_path.with_suffix(".partial.json")
-    part = json.loads(part_path.read_text(encoding="utf-8")) if part_path.exists() else {"next": 0.0, "segments": []}
+    part = read_json(part_path) or {"next": 0.0, "segments": []}
     model = WhisperModel(model_id, device="cpu", compute_type="int8", cpu_threads=int(settings.get("cpu_threads", 4)),
                          download_root=str(storage(settings) / "models"))   # models live with the data, not on C:
     t_start, done_at_start = time.time(), part["next"]
@@ -80,12 +73,12 @@ def transcribe(wav, lang, settings, out_path, progress=None, should_stop=None, c
                     if progress:
                         progress(min(1.0, (start + s.end) / total), _eta(start + s.end, total, t_start, done_at_start))
                 part["next"] = end
-                _save(part_path, part)                      # checkpoint after each chunk
+                write_json(part_path, part, indent=None)    # checkpoint after each chunk
     finally:
         del model
         gc.collect()
     data = {"lang": lang["code"], "model": model_id, "duration": total, "segments": part["segments"]}
-    _save(out_path, data)
+    write_json(out_path, data, indent=None)
     part_path.unlink(missing_ok=True)
     return data
 

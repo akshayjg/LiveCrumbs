@@ -42,7 +42,8 @@ def save(job, clip_id, rows, title, settings):
     ass = Path(clip["ass"]).read_text(encoding="utf-8")
     (jdir / f"{name}.ass").write_text(captions.replace_lines(ass, rows, end - start, " ".join((title or "").split())),
                                       encoding="utf-8")
-    src, offset = source.fetch_section(pipeline.read_json(vdir / "info.json"), vdir, start, end, settings)
+    info = pipeline.read_json(vdir / "info.json") or source.probe(job["url"], settings)
+    src, offset = source.fetch_section(info, vdir, start, end, settings)
     layout = (job.get("options") or {}).get("layout") or settings.get("layout", "blur")
     render.render_clip(src, offset, start, end, jdir, name, layout, int(settings.get("cpu_threads", 4)))
     for n in old:

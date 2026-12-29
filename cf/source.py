@@ -1,5 +1,6 @@
 """Input sources. YouTube: only finished live streams (live_status == was_live).
 A local file is accepted only when settings.allow_local_files is on (testing aid)."""
+import contextlib
 import hashlib
 import json
 import re
@@ -18,8 +19,42 @@ GATE_MESSAGES = {
 WAV_NAME = "audio.16k.wav"
 
 
+# what yt-dlp's error contains -> what the user reads
+PROBLEMS = (
+    (r"not a bot|captcha|rate-limited",
+     "YouTube is blocking this connection for now. Wait an hour or use another internet connection, then try again."),
+    (r"private video", "This video is private."),
+    (r"members-only|join this channel", "This stream is only for the channel's members."),
+    (r"sign in|age-restricted|--cookies",
+     "YouTube asks for a login to show this stream (an age limit, for example), and LiveCrumbs can't log in."),
+    (r"failed to resolve|failed to establish|unable to connect|timed out",
+     "The site couldn't be reached. Check your internet connection, then try again."),
+)
+
+
 class GateError(Exception):
     pass
+
+
+def explain(error):
+    """yt-dlp's error without its advice for the command line. The full text is in the log."""
+    text = str(error)
+    for pattern, message in PROBLEMS:
+        if re.search(pattern, text, re.I):
+            return message
+    text = re.sub(r"^ERROR: (\[[^\]]*\] ([\w-]+: )?)?", "", text)
+    return re.split(r"[;.]? *(?:please report this issue|\(caused by)", text, flags=re.I)[0][:300]
+
+
+@contextlib.contextmanager
+def youtube(opts):
+    """yt-dlp, with its errors explained."""
+    import yt_dlp
+    try:
+        with yt_dlp.YoutubeDL({"quiet": True, "color": "never", **opts}) as ydl:
+            yield ydl
+    except yt_dlp.utils.DownloadError as e:
+        raise RuntimeError(explain(e)) from e
 
 
 def is_local(src):
@@ -40,14 +75,13 @@ def probe(src, settings):
         return {"id": "local_" + hashlib.sha1(str(p.resolve()).encode()).hexdigest()[:10], "title": p.stem,
                 "duration": ffprobe_duration(p), "live_status": "local", "local_path": str(p.resolve()),
                 "webpage_url": str(p.resolve())}
-    import yt_dlp
     # extract_flat: a channel or playlist link is recognised at once, without opening its videos one by one
-    opts = {"quiet": True, "skip_download": True, "noplaylist": True, "extract_flat": "in_playlist", "playlist_items": "1"}
+    opts = {"skip_download": True, "noplaylist": True, "extract_flat": "in_playlist", "playlist_items": "1"}
     try:
-        with yt_dlp.YoutubeDL(opts) as ydl:
+        with youtube(opts) as ydl:
             info = ydl.extract_info(src, download=False)
-    except yt_dlp.utils.DownloadError as e:
-        raise GateError("Couldn't open this link: " + str(e).replace("ERROR: ", "")[:300])
+    except RuntimeError as e:
+        raise GateError(f"Couldn't open this link. {e}")
     if info.get("_type") == "playlist":
         raise GateError("That's a playlist or channel link. Paste a single stream's link.")
     status = info.get("live_status")
@@ -96,10 +130,10 @@ def download_audio(info, vdir, threads=4, hook=None):
             hook(d)
         except InterruptedError as e:           # an OSError, which yt-dlp would report as a failed download
             raise yt_dlp.utils.DownloadCancelled(str(e))
-    opts = {"quiet": True, "noprogress": True, "format": "bestaudio/best",
+    opts = {"noprogress": True, "format": "bestaudio/best",
             "outtmpl": str(vdir / "audio_src.%(ext)s"), "progress_hooks": [cancellable] if hook else []}
     try:
-        with yt_dlp.YoutubeDL(opts) as ydl:
+        with youtube(opts) as ydl:
             ydl.download([info["webpage_url"]])
     except yt_dlp.utils.DownloadCancelled as e:
         raise InterruptedError(str(e))
@@ -121,10 +155,8 @@ def download_chat(info, vdir):
         return side if side.exists() else None
     if not info.get("has_chat_replay"):
         return None
-    import yt_dlp
-    opts = {"quiet": True, "skip_download": True, "writesubtitles": True,
-            "subtitleslangs": ["live_chat"], "outtmpl": str(vdir / "chat")}
-    with yt_dlp.YoutubeDL(opts) as ydl:
+    opts = {"skip_download": True, "writesubtitles": True, "subtitleslangs": ["live_chat"], "outtmpl": str(vdir / "chat")}
+    with youtube(opts) as ydl:
         ydl.download([info["webpage_url"]])
     return out if out.exists() else None
 
@@ -141,14 +173,13 @@ def fetch_section(info, vdir, start, end, settings):
     done = [p for p in sec_dir.glob(stem + ".*") if p.suffix in (".mp4", ".mkv", ".webm")]
     if done:
         return done[0], s
-    import yt_dlp
     from yt_dlp.utils import download_range_func
     h = int(settings.get("video_max_height", 720))
-    opts = {"quiet": True, "noprogress": True,
+    opts = {"noprogress": True,
             "format": f"bv*[height<={h}]+ba/b[height<={h}]/b", "merge_output_format": "mp4",
             "download_ranges": download_range_func(None, [(s, e)]), "force_keyframes_at_cuts": True,
             "outtmpl": str(sec_dir / (stem + ".%(ext)s"))}
-    with yt_dlp.YoutubeDL(opts) as ydl:
+    with youtube(opts) as ydl:
         ydl.download([info["webpage_url"]])
     done = [p for p in sec_dir.glob(stem + ".*") if p.suffix in (".mp4", ".mkv", ".webm")]
     if not done:

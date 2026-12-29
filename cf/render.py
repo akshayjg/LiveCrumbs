@@ -31,6 +31,7 @@ def render_clip(src, src_offset, start, end, job_dir, clip_id, layout="blur", th
            "-ss", f"{max(0.0, start - src_offset):.3f}", "-i", str(Path(src).resolve()), "-t", f"{end - start:.3f}",
            "-filter_complex", video_filter(layout, f"{clip_id}.ass"), "-map", "[v]", "-map", "0:a?",
            "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-threads", str(threads),
+           "-pix_fmt", "yuv420p",               # a 10-bit (HDR) stream would give a clip that many phones can't play
            "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", tmp]
     r = subprocess.run(cmd, cwd=job_dir, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode != 0:

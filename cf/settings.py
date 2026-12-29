@@ -37,6 +37,23 @@ DEFAULTS = {
 _lock = threading.Lock()
 
 
+def read_json(p, default=None):
+    """A damaged file (a power cut can leave one) counts as missing, so the step that writes it runs again."""
+    try:
+        return json.loads(Path(p).read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        return default
+
+
+def write_json(p, data, indent=1):
+    tmp = Path(p).with_suffix(".tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(json.dumps(data, ensure_ascii=False, indent=indent))
+        f.flush()
+        os.fsync(f.fileno())                    # on the disk before it replaces the old file
+    tmp.replace(p)
+
+
 def load():
     data = dict(DEFAULTS)
     if SETTINGS_FILE.exists():
@@ -51,9 +68,7 @@ def save(values):
     with _lock:
         data = load()
         data.update({k: v for k, v in values.items() if k in DEFAULTS})
-        tmp = SETTINGS_FILE.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-        os.replace(tmp, SETTINGS_FILE)
+        write_json(SETTINGS_FILE, data, indent=2)
         return data
 
 

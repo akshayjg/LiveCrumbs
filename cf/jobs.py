@@ -82,6 +82,12 @@ class Store:
             c.execute("UPDATE jobs SET status='running', updated=? WHERE id=?", (time.time(), row[0]))
         return self._dict(row)
 
+    def cancel_queued(self, job_id):
+        """-> True if it was still waiting. One step, so the worker can't take the job in between."""
+        with self.lock, self._conn() as c:
+            return c.execute("UPDATE jobs SET status='cancelled', message='cancelled before start', updated=? "
+                             "WHERE id=? AND status='queued'", (time.time(), job_id)).rowcount > 0
+
     @staticmethod
     def _dict(row):
         d = dict(zip(COLS, row))
@@ -97,10 +103,7 @@ class Worker(threading.Thread):
         self.cancel_ids = set()
 
     def cancel(self, job_id):
-        job = self.store.get(job_id)
-        if job and job["status"] == "queued":
-            self.store.update(job_id, status="cancelled", message="cancelled before start")
-        elif job and job["status"] == "running":
+        if not self.store.cancel_queued(job_id) and self.store.get(job_id)["status"] == "running":
             self.cancel_ids.add(job_id)
 
     def run(self):
@@ -132,7 +135,8 @@ class Worker(threading.Thread):
         except Exception as e:  # keep the worker alive; show the error in the queue
             with contextlib.suppress(OSError):  # the log may be on the full disk too
                 traceback.print_exc()
-            insist(self.store.update, jid, status="error", message=f"{type(e).__name__}: {e}"[:500])
+            message = str(e) if type(e) is RuntimeError else f"{type(e).__name__}: {e}"    # RuntimeErrors are written for the user
+            insist(self.store.update, jid, status="error", message=message[:500])
         finally:
             self.cancel_ids.discard(jid)
             keep_awake(False)
