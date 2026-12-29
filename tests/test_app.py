@@ -10,6 +10,12 @@ from cf import captions, jobs, settings as cfg
 HOME = "http://127.0.0.1:7860"
 
 
+@pytest.fixture(autouse=True)
+def no_update_check(monkeypatch):
+    import app
+    monkeypatch.setattr(app.updates, "newer", lambda: "")
+
+
 @pytest.fixture()
 def web(tmp_path, monkeypatch):
     monkeypatch.setattr(cfg, "SETTINGS_FILE", tmp_path / "settings.json")
@@ -170,6 +176,23 @@ def test_only_the_app_can_be_asked_for_its_window(web):
     assert desk.get("/api/state").json()["own_window"]
     assert desk.post("/api/window", headers={"Origin": "https://evil.example"}).status_code == 403 and not opened
     assert desk.post("/api/window").status_code == 200 and opened == [1]
+
+
+def test_page_hears_about_a_newer_version(web, tmp_path, monkeypatch):
+    import app
+    assert web.get("/api/state").json()["update"] is None
+    monkeypatch.setattr(jobs.Worker, "start", lambda self: None)
+    monkeypatch.setattr(app.updates, "newer", lambda: "9.0.0")
+    server, store = app.serve(None, 7860)
+    try:
+        page = TestClient(server.config.app, base_url=HOME)
+        for _ in range(100):                    # the check runs beside the start, so it can't delay it
+            if update := page.get("/api/state").json()["update"]:
+                break
+            time.sleep(.02)
+        assert update == {"version": "9.0.0", "url": app.updates.PAGE}
+    finally:
+        store.claimed.close()
 
 
 def test_a_second_copy_cannot_use_the_same_folder(tmp_path, monkeypatch):

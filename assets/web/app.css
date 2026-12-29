@@ -25,6 +25,7 @@ a { color: inherit; text-decoration: none; }
 svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .quiet-text { color: var(--soft); max-width: 65ch; }
 .notice { max-width: 65ch; margin-bottom: 40px; color: var(--red); overflow-wrap: anywhere; }
+.news { color: var(--soft); } .news a { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
 
 button { min-height: 40px; padding: 0 4px; border: 0; background: none; color: var(--soft); font: inherit; cursor: pointer; white-space: nowrap; transition: color 150ms, background-color 150ms, opacity 150ms; }
 button:hover { color: var(--text); }

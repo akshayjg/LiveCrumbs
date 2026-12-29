@@ -1,6 +1,6 @@
 {
  "phase": "Slice 1 of 6: link → captioned clips",
- "now": "Audit fixes pushed to GitHub and the app rebuilt. Waiting for the real-stream test on the other PC.",
+ "now": "Version 1.0.0 is on the public downloads page. Waiting for the real-stream test on the other PC.",
  "eta": "Per stream on CPU: ~3 h of processing per 1 h of stream (measured). Slice 1 done apart from real-stream tests.",
  "updated": "2026-12-29 15:10",
  "features": [
@@ -173,7 +173,13 @@
   },
   {
    "group": "Repo",
-   "name": "Setup script + automated tests (124)",
+   "name": "Notice about a newer version",
+   "status": "real",
+   "note": "tested against the live downloads page (github.com/akshayjg/LiveCrumbs-downloads)"
+  },
+  {
+   "group": "Repo",
+   "name": "Setup script + automated tests (132)",
    "status": "built",
    "note": "pytest tests/ ~1.5 min; no network/model needed"
   }

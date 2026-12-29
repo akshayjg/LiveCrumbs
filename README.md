@@ -19,7 +19,7 @@ Both are the same LiveCrumbs, and both do all the work on your own computer.
 
 **Web app:** follow the setup below, then open `run.bat`.
 
-LiveCrumbs goes online to reach YouTube, to download a speech model from Hugging Face the first time you use a language, and, only if you set a Gemini key, to send the transcript to Google.
+LiveCrumbs goes online to reach YouTube, to download a speech model from Hugging Face the first time you use a language, to look on GitHub at each start whether there is a newer version (it sends nothing about you or your streams), and, only if you set a Gemini key, to send the transcript to Google.
 
 ## Set up the web app (once)
 Needs Windows, **Python 3.11 or 3.12** and **ffmpeg with libass** (the gyan.dev build has it):
@@ -104,6 +104,12 @@ Languages live in `config/languages.yaml`, using the indic-video-toolkit schema 
 ## Build the app
 Run `setup.bat` once, then `build.bat`. The result is the folder `dist\LiveCrumbs`: share all of it, not just the `.exe`. `desktop.py` is the only code the app adds. Build again after updating yt-dlp, because YouTube changes often break older versions.
 
+### Release a new version
+The app looks at the [downloads page](https://github.com/akshayjg/LiveCrumbs-downloads/releases/latest) at each start and shows a link when the version there is higher than its own.
+1. Raise `VERSION` in `cf/updates.py`, for example to `1.0.1`, run the tests, then `build.bat`.
+2. Zip the folder `dist\LiveCrumbs` and try it on another PC.
+3. On the downloads page, make a release with the tag `v1.0.1` (the same number, with a `v`) and attach the zip. Everyone with an older version sees the link at their next start.
+
 ## Tests
 ```
 .venv\Scripts\python -m pip install -r requirements-dev.txt
@@ -118,6 +124,7 @@ The tests take about a minute and a half and need no network and no speech model
   - Gemini retry, cache and error messages (fake client)
   - YouTube error messages
   - damaged files
+  - the check for a newer version (local web server)
   - captions and caption edits
   - language config
   - quiet-point chunking

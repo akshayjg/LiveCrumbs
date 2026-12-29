@@ -459,6 +459,48 @@ def test_transcribe_returns_existing_without_loading_model(tmp_path):
     assert asr.transcribe(tmp_path / "missing.wav", langs.get("ml"), {}, p) == TR
 
 
+# --- updates ----------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("page, expected", [
+    ("/releases/tag/v1.10.0", "1.10.0"),                        # newer than 1.9.2, though "1.10" sorts before "1.9" as text
+    ("/releases/tag/v1.9.2", ""),
+    ("/releases/tag/v1.9.1", ""),                               # an older one is never offered
+    ("/releases", ""),                                          # nothing released yet
+    ("/releases/tag/v2-test", ""),
+    (None, ""),                                                 # no internet, or the page is gone
+])
+def test_newer_version_is_found(page, expected, monkeypatch):
+    """A local web server that forwards the way GitHub's "latest release" page does."""
+    import http.server
+    import threading
+    from cf import updates
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(404 if page is None else 302 if self.path == "/latest" else 200)
+            self.send_header("Location", page or "")
+            self.end_headers()
+
+        def log_message(self, *a): pass
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    monkeypatch.setattr(updates, "PAGE", f"http://127.0.0.1:{srv.server_port}/latest")
+    monkeypatch.setattr(updates, "VERSION", "1.9.2")
+    try:
+        assert updates.newer() == expected
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_no_update_check_without_internet(monkeypatch):
+    import socket
+    from cf import updates
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))                                # nothing listens here
+        monkeypatch.setattr(updates, "PAGE", f"http://127.0.0.1:{s.getsockname()[1]}/latest")
+        assert updates.newer() == ""
+
+
 # --- job queue -------------------------------------------------------------------------------------------
 def test_worker_maps_errors_to_statuses(tmp_path, monkeypatch):
     from cf import jobs

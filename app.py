@@ -15,7 +15,7 @@ from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from cf import captions, edit, jobs, langs, picker, pipeline, settings as cfg
+from cf import captions, edit, jobs, langs, picker, pipeline, settings as cfg, updates
 
 PORT = 7860
 LAYOUTS = ("blur", "crop")
@@ -123,6 +123,7 @@ def clip_details(j, c):
 def create(store, worker, port=PORT, open_window=None, notice=""):
     """open_window: set by desktop.py, which shows the page in its own window. notice: a problem to show on the first screen."""
     app = FastAPI(title="LiveCrumbs", docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.update = ""                       # serve() fills in the number of a newer version
     own_hosts = (f"127.0.0.1:{port}", f"localhost:{port}")
     saving = threading.Lock()
 
@@ -155,6 +156,7 @@ def create(store, worker, port=PORT, open_window=None, notice=""):
     def state():
         s = cfg.load()
         return {"own_window": bool(open_window), "notice": notice, "jobs": [job_summary(j) for j in store.list()], "gemini": picker_is_gemini(),
+                "update": {"version": app.state.update, "url": updates.PAGE} if app.state.update else None,
                 "langs": [{"code": c, "name": n} for n, c in langs.choices()],
                 "defaults": {"count": s["clip_count"], "layout": s["layout"]}}
 
@@ -286,7 +288,9 @@ def serve(sock, port, open_window=None):
     store.claimed = claimed
     worker = jobs.Worker(store)
     worker.start()      # only after the port is ours: a second copy must not touch the running job
-    return uvicorn.Server(uvicorn.Config(create(store, worker, port, open_window, notice), log_level="warning")), store
+    page = create(store, worker, port, open_window, notice)
+    threading.Thread(target=lambda: setattr(page.state, "update", updates.newer()), daemon=True).start()
+    return uvicorn.Server(uvicorn.Config(page, log_level="warning")), store
 
 
 def main():

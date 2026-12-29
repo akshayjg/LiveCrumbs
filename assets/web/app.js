@@ -105,7 +105,7 @@ function home() {
   const count = select("count", "How many clips", Array.from({ length: 15 }, (_, i) => [i + 1, plural(i + 1, "clip")]), state.defaults.count);
   const layout = select("layout", "How the video fits the tall frame", LAYOUTS, state.defaults.layout);
   const extra = h("input", { id: "extra", type: "text", maxLength: 500, ariaLabel: "What Gemini should look for", placeholder: "What to look for (optional)" });
-  const go = h("button", { className: "main" }, "Make clips");
+  const go = h("button", { className: "main" }, "Make clips"), news = h("p", { className: "notice news", hidden: true });
   const form = h("form", { className: "maker", onsubmit: e => { e.preventDefault(); attempt(async () => {
     go.disabled = true;
     try {
@@ -113,7 +113,7 @@ function home() {
       url.value = ""; await refresh(); location.hash = `#/stream/${id}`;
     } finally { go.disabled = false; }
   }); } },
-    state.notice ? h("p", { className: "notice", role: "alert" }, state.notice) : "",
+    state.notice ? h("p", { className: "notice", role: "alert" }, state.notice) : "", news,
     h("h1", {}, h("label", { htmlFor: "url" }, "Paste a finished live stream")),
     h("div", { className: "linkbox" }, url, go),
     h("div", { className: "options" }, lang, count, layout, state.gemini ? extra : ""),
@@ -121,6 +121,9 @@ function home() {
   const list = h("div", { className: "streams" }), rows = new Map();
   $main.replaceChildren(form, h("section", { ariaLabel: "Your streams" }, list));
   const update = () => {
+    if (state.update && news.hidden) {
+      news.append(`LiveCrumbs ${state.update.version} is out. `, h("a", { href: state.update.url, target: "_blank", rel: "noopener" }, "Get the update")); news.hidden = false;
+    }
     for (const j of state.jobs) if (!rows.has(j.id)) rows.set(j.id, streamRow());
     const els = state.jobs.map(j => { const r = rows.get(j.id); r.set(j); return r; });
     if (els.some((e, i) => list.children[i] !== e) || list.children.length !== els.length) list.replaceChildren(...els);
