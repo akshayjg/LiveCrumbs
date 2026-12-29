@@ -36,7 +36,7 @@ Leave 15-20 GB free on the storage drive: a 1 h stream needs about 115 MB of aud
 Double-click `run.bat` (or `.venv\Scripts\python app.py`). It opens http://127.0.0.1:7860, which is reachable only from this computer.
 
 - **Gemini (optional):** see [Get a free Gemini key](#get-a-free-gemini-key). Without a key, an offline picker (chat spikes + dense speech) chooses the clips.
-- **Speech models** download on first use into `<storage>/models/`. Each one downloads with the first job in its language, never before. Accuracy is untested for all of them.
+- **Speech models** download on first use into `<storage>/models/`. Each one downloads with the first job in its language, never before. In a 4-minute test of clear, read-aloud speech, about 40% of Malayalam letters and 27% of Tamil letters were wrong or missing, so check the captions. The other languages, and real streams, are untested.
 
   | Language | Speech model | Download |
   |---|---|---|

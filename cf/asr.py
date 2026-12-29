@@ -12,6 +12,9 @@ from . import langs
 from .settings import read_json, storage, write_json
 
 SR = 16000
+# Whisper redoes text that compresses too well, as if it were stuck in a loop. Its own limit, 2.4, fits English;
+# correct Tamil and Malayalam reach 2.4-3.2, real loops start around 3.5.
+LOOP_RATIO = 3.3
 
 
 def model_for(lang, settings):
@@ -60,7 +63,10 @@ def transcribe(wav, lang, settings, out_path, progress=None, should_stop=None, c
                 start = part["next"]
                 end = _quiet_cut(wf, start + chunk_s, total)
                 segments, _ = model.transcribe(_read(wf, start, end), language=lang.get("whisper_code"),
-                                               word_timestamps=True, vad_filter=True)
+                                               word_timestamps=True, vad_filter=True,
+                                               compression_ratio_threshold=LOOP_RATIO,
+                                               condition_on_previous_text=False,       # so one bad passage can't spoil the next
+                                               chunk_length=lang["app"].get("asr_window_s"))
                 for s in segments:
                     if should_stop and should_stop():
                         raise InterruptedError("cancelled")

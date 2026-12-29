@@ -11,8 +11,9 @@ def video_filter(layout, ass_name):
     sub = f"subtitles={ass_name}:fontsdir=fonts"
     if layout == "crop":
         return f"[0:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,{sub}[v]"
-    return (f"[0:v]split[a][b];[a]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
-            f"boxblur=20:2[bg];[b]scale={W}:-2[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,{sub}[v]")
+    # blurred at a quarter of the size, then enlarged: looks the same and is much faster
+    return (f"[0:v]split[a][b];[a]scale={W // 4}:{H // 4}:force_original_aspect_ratio=increase,crop={W // 4}:{H // 4},"
+            f"boxblur=5:2,scale={W}:{H}[bg];[b]scale={W}:-2[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,{sub}[v]")
 
 
 def ensure_font(job_dir, font_path):

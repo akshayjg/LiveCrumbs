@@ -4,6 +4,7 @@ import subprocess
 import sys
 import unicodedata
 import wave
+import zlib
 
 import numpy as np
 import pytest
@@ -668,3 +669,27 @@ def test_transcription_resumes_with_the_right_times(tmp_path, monkeypatch):
     assert len(pieces) == 4 and pieces[1] == pieces[2] and sum(pieces) - pieces[1] == pytest.approx(90)
     assert [s["start"] for s in segs] == pytest.approx([b + 1 for b in begins], abs=.01)
     assert [s["words"][0][2] for s in segs] == pytest.approx([b + 2 for b in begins], abs=.01)
+
+
+@pytest.mark.parametrize("code, window", [("ml", 15), ("ta", None)])
+def test_speech_options_fit_indian_scripts(tmp_path, monkeypatch, code, window):
+    """Whisper's own loop check calls correct Tamil a loop, and 30 s of Malayalam is more than it can write at once."""
+    import faster_whisper
+    seen = {}
+
+    class Model:
+        def __init__(self, *a, **k): pass
+
+        def transcribe(self, audio, **k):
+            seen.update(k)
+            return iter([]), None
+    monkeypatch.setattr(faster_whisper, "WhisperModel", Model)
+    wav = tmp_path / "a.wav"
+    with wave.open(str(wav), "wb") as f:
+        f.setnchannels(1), f.setsampwidth(2), f.setframerate(asr.SR)
+        f.writeframes(b"\0\0" * asr.SR)
+    asr.transcribe(wav, langs.get(code), {"storage_dir": str(tmp_path)}, tmp_path / "t.json")
+    ratio = lambda t: len(t.encode()) / len(zlib.compress(t.encode()))
+    correct = "வணிகம் சம்பந்தமான சுற்றுலா பயணங்களுக்கு முன்பே திட்டமிட்டு விடுதிகளில் அறைகளை பதிவு செய்து கொள்ள வேண்டும்"
+    assert ratio(correct) < seen["compression_ratio_threshold"] < ratio("எனக்கு தெரியும் " * 20)
+    assert seen["condition_on_previous_text"] is False and seen["chunk_length"] == window
