@@ -284,7 +284,7 @@ async function settings() {
     said.textContent = "";
     const out = { ...v };
     for (const el of form.querySelectorAll("input[id]:not(#gemini_key), select[id]")) out[el.id] = el.type === "checkbox" ? el.checked : el.id === "video_max_height" ? Number(el.value) : el.value;
-    await api("/settings", "PUT", out); clearErrors(); said.textContent = "Saved";
+    await api("/settings", "PUT", out); await refresh(); clearErrors(); said.textContent = "Saved";
     if (out.storage_dir !== folder) { folder = out.storage_dir; toast("Restart the app to use the new folder. Existing clips stay in the old one."); }
   }) }, h("div", { className: "head" }, h("h1", {}, "Settings"), said),
     h("section", {}, number("clip_count", "Clips per stream"), number("clip_min_s", "Shortest clip", "Seconds"), number("clip_max_s", "Longest clip", "Seconds"), pick("layout", "Video in the tall frame", LAYOUTS)),

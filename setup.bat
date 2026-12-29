@@ -1,6 +1,6 @@
 @echo off
 rem One-time setup for LiveCrumbs on Windows: creates .venv, installs Python packages, checks ffmpeg.
-rem Safe to run again (it only installs what is missing). Afterwards start the app with run.bat.
+rem Run it again to update: YouTube changes often, and an old yt-dlp stops working. Afterwards start the app with run.bat.
 setlocal
 cd /d "%~dp0"
 
@@ -25,7 +25,7 @@ if not exist ".venv\Scripts\python.exe" (
 
 echo Installing Python packages (first run downloads ~300 MB) ...
 ".venv\Scripts\python.exe" -m pip install --upgrade pip >nul
-".venv\Scripts\python.exe" -m pip install -r requirements.txt || exit /b 1
+".venv\Scripts\python.exe" -m pip install -U -r requirements.txt || exit /b 1
 
 rem --- ffmpeg with libass (burns in captions) -------------------------------------------------------
 where ffmpeg >nul 2>&1

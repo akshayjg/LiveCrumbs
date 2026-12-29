@@ -8,6 +8,7 @@ from . import chat
 from .asr import fmt
 from .settings import gemini_key
 
+GEMINI_TIMEOUT_MS = 300_000     # the library's own default is to wait forever
 EDGE_PAD_S = 0.25    # silence kept around a clip, so words aren't cut off abruptly
 
 SCHEMA = {
@@ -46,9 +47,10 @@ def check_gemini(key, model):
     """Ask Google about the model: free, and it shows whether the key and the model name work.
     Raises ValueError for the user when the key can't be used -> a warning when only the model name is wrong."""
     from google import genai
-    from google.genai import errors
+    from google.genai import errors, types
     try:
-        client = genai.Client(api_key=key)      # keep it in a variable: a temporary one closes before it is used
+        # keep the client in a variable: a temporary one closes before it is used
+        client = genai.Client(api_key=key, http_options=types.HttpOptions(timeout=20_000))
         client.models.get(model=model)
     except errors.APIError as e:
         if e.code == 404:
@@ -71,7 +73,7 @@ def _gemini(prompt, model, cache_dir, usable=bool):
             return data
     from google import genai
     from google.genai import errors, types
-    client = genai.Client(api_key=gemini_key())
+    client = genai.Client(api_key=gemini_key(), http_options=types.HttpOptions(timeout=GEMINI_TIMEOUT_MS))
     cfg = types.GenerateContentConfig(response_mime_type="application/json", response_json_schema=SCHEMA,
                                       temperature=0.4)
     for attempt in range(4):
@@ -92,6 +94,9 @@ def _gemini(prompt, model, cache_dir, usable=bool):
             if attempt < 3:
                 continue
             raise RuntimeError(f"Gemini gave no usable answer after 4 tries ({e})")
+        except Exception as e:                  # no connection, or no answer in time
+            raise RuntimeError("Gemini didn't answer. Check the internet connection, then try again; "
+                               "the transcript is kept.") from e
     if usable(data):
         cache.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     return data

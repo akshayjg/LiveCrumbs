@@ -9,8 +9,6 @@ from pathlib import Path
 from . import asr, captions, chat, langs, picker, render, source
 from .settings import storage
 
-STAGES = ["check", "audio", "chat", "transcribe", "pick", "video", "render"]
-
 
 def read_json(p, default=None):
     p = Path(p)

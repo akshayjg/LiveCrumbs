@@ -203,7 +203,7 @@ def _fake_client(replies, calls):
             return _Resp(r)
 
     class Client:
-        def __init__(self, api_key=None):
+        def __init__(self, **options):
             self.models = Models()
     return Client
 
@@ -252,6 +252,17 @@ def test_gemini_mode_without_key(monkeypatch, tmp_path):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     with pytest.raises(RuntimeError, match="no key"):
         picker.pick(TR, {}, langs.get("ml"), {"llm": "gemini", "gemini_model": "m"}, None)
+
+
+def test_gemini_that_never_answers_gives_up(monkeypatch, tmp_path):
+    """The real client against a server that accepts the connection and stays silent."""
+    import socket
+    with socket.create_server(("127.0.0.1", 0)) as silent:
+        monkeypatch.setenv("GOOGLE_GEMINI_BASE_URL", f"http://127.0.0.1:{silent.getsockname()[1]}")
+        monkeypatch.setenv("GOOGLE_API_KEY", "test-not-a-key")
+        monkeypatch.setattr(picker, "GEMINI_TIMEOUT_MS", 300)
+        with pytest.raises(RuntimeError, match="didn't answer"):
+            picker._gemini("prompt3", "m", tmp_path)
 
 
 # --- captions ---------------------------------------------------------------------------------------------
@@ -325,6 +336,21 @@ def test_language_config(code):
     assert lang["app"]["asr_model"] and lang["whisper_code"]
     assert langs.font_file(lang).exists()
     assert any(c == code for _, c in langs.choices())
+
+
+def test_playlist_link_is_refused_without_opening_its_videos(monkeypatch):
+    import yt_dlp
+
+    class FakeYDL:
+        def __init__(self, opts):
+            assert opts["extract_flat"] == "in_playlist" and opts["playlist_items"] == "1"
+
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+        def extract_info(self, url, download): return {"_type": "playlist", "id": "p"}
+    monkeypatch.setattr(yt_dlp, "YoutubeDL", FakeYDL)
+    with pytest.raises(source.GateError, match="single stream"):
+        source.probe("https://www.youtube.com/@x/streams", {})
 
 
 def test_unknown_language():
@@ -427,3 +453,62 @@ def test_pc_stays_awake_only_during_a_job(tmp_path, monkeypatch):
     store.add("u", "ml")
     jobs.Worker(store).process(store.claim_next())
     assert during == [True] and not awake()
+
+
+def test_worker_survives_a_full_disk(tmp_path, monkeypatch):
+    import sqlite3
+    import time
+    from cf import jobs
+    store = jobs.Store(tmp_path / "app.db")
+    first, second = store.add("a", "ml"), store.add("b", "ml")
+    save, failures = store.update, [1, 1]
+
+    def full_at_first(job_id, **fields):
+        if fields.get("status") == "error" and failures:
+            failures.pop()
+            raise sqlite3.OperationalError("database or disk is full")
+        save(job_id, **fields)
+
+    def run(job, *a):
+        if job["id"] == first:
+            raise RuntimeError("no space")
+    monkeypatch.setattr(store, "update", full_at_first)
+    monkeypatch.setattr(jobs.pipeline, "run", run)
+    real_sleep = time.sleep
+    monkeypatch.setattr(jobs.time, "sleep", lambda s: real_sleep(.01))
+    jobs.Worker(store).start()
+    for _ in range(300):
+        if store.get(second)["status"] == "done":
+            break
+        real_sleep(.02)
+    assert (store.get(first)["status"], store.get(second)["status"]) == ("error", "done") and not failures
+
+
+def test_transcription_resumes_with_the_right_times(tmp_path, monkeypatch):
+    """Fake speech model: one word 1-2 s into every piece. Stopped in the second piece, then resumed."""
+    import types
+    import faster_whisper
+    pieces = []
+
+    class Model:
+        def __init__(self, *a, **k): pass
+
+        def transcribe(self, audio, **k):
+            pieces.append(len(audio) / asr.SR)
+            word = types.SimpleNamespace(word="hi", start=1.0, end=2.0, probability=.9)
+            return iter([types.SimpleNamespace(start=1.0, end=2.0, text=" hi", words=[word])]), None
+    monkeypatch.setattr(faster_whisper, "WhisperModel", Model)
+    wav, out = tmp_path / "a.wav", tmp_path / "t.json"
+    with wave.open(str(wav), "wb") as f:
+        f.setnchannels(1), f.setsampwidth(2), f.setframerate(asr.SR)
+        f.writeframes(np.random.default_rng(0).integers(-3000, 3000, 90 * asr.SR, np.int16).tobytes())
+    args = (wav, langs.get("ml"), {"storage_dir": str(tmp_path)}, out)
+    with pytest.raises(InterruptedError):
+        asr.transcribe(*args, should_stop=lambda: len(pieces) == 2, chunk_s=40)
+    assert not out.exists()
+    first = pieces[0]
+    segs = asr.transcribe(*args, chunk_s=40)["segments"]
+    begins = [0, first, first + pieces[2]]                      # pieces[1] was cut short, so pieces[2] repeats it
+    assert len(pieces) == 4 and pieces[1] == pieces[2] and sum(pieces) - pieces[1] == pytest.approx(90)
+    assert [s["start"] for s in segs] == pytest.approx([b + 1 for b in begins], abs=.01)
+    assert [s["words"][0][2] for s in segs] == pytest.approx([b + 2 for b in begins], abs=.01)

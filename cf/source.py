@@ -41,7 +41,8 @@ def probe(src, settings):
                 "duration": ffprobe_duration(p), "live_status": "local", "local_path": str(p.resolve()),
                 "webpage_url": str(p.resolve())}
     import yt_dlp
-    opts = {"quiet": True, "skip_download": True, "noplaylist": True}
+    # extract_flat: a channel or playlist link is recognised at once, without opening its videos one by one
+    opts = {"quiet": True, "skip_download": True, "noplaylist": True, "extract_flat": "in_playlist", "playlist_items": "1"}
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
             info = ydl.extract_info(src, download=False)
@@ -56,8 +57,7 @@ def probe(src, settings):
     subs = info.get("subtitles") or {}
     return {"id": info["id"], "title": info.get("title") or info["id"], "duration": info.get("duration"),
             "live_status": status, "webpage_url": info.get("webpage_url") or src,
-            "channel": info.get("channel"), "has_chat_replay": "live_chat" in subs,
-            "chapters": info.get("chapters") or []}
+            "has_chat_replay": "live_chat" in subs}
 
 
 def gate_check(info):

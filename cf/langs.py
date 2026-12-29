@@ -1,5 +1,6 @@
 """Read config/languages.yaml (same schema as the indic-video-toolkit skill, plus an `app:` block)."""
 import unicodedata
+from functools import lru_cache
 from pathlib import Path
 
 from ruamel.yaml import YAML
@@ -7,6 +8,7 @@ from ruamel.yaml import YAML
 from .settings import FONTS_DIR, LANG_FILE
 
 
+@lru_cache                      # the page asks every second or two; a change needs a restart
 def load_all():
     with open(LANG_FILE, encoding="utf-8") as f:
         return YAML(typ="safe").load(f)

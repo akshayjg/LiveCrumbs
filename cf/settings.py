@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 HOME = Path(os.environ["LOCALAPPDATA"]) / "LiveCrumbs" if getattr(sys, "frozen", False) else ROOT
 SETTINGS_FILE = HOME / "settings.json"
 FONTS_DIR = ROOT / "assets" / "fonts"
-LANG_FILE = Path(os.environ.get("CF_LANG_FILE") or ROOT / "config" / "languages.yaml")  # env override: tests
+LANG_FILE = ROOT / "config" / "languages.yaml"
 
 DEFAULTS = {
     "storage_dir": str(HOME / "data"),

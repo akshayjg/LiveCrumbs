@@ -38,7 +38,7 @@ A local web app: a small FastAPI server and a plain HTML/CSS/JS page, with no bu
   - Video files are shared in `videos/<id>/`.
   - Job files are in `jobs/<id>_<created>/`.
 - `edit.py`: caption editing. Reads and rewrites the clip's own `.ass`, then renders `clip_XX_edit<n>.*` (a new name, so the browser can't show a cached video). The original files stay as they are.
-- `jobs.py`: SQLite queue plus one worker thread, which keeps Windows awake during a job. Running jobs go back to queued when the worker starts (after the port is taken, so a second copy can't disturb them).
+- `jobs.py`: SQLite queue plus one worker thread, which keeps Windows awake during a job. Running jobs go back to queued when the worker starts (after the storage folder is claimed, so a second copy can't disturb them).
 - Languages: `config/languages.yaml` (indic-video-toolkit schema plus an `app:` block per language).
 
 ## Status (2026-11-12)

@@ -1,4 +1,5 @@
 """SQLite job table + one background worker (one job at a time keeps the laptop usable)."""
+import contextlib
 import ctypes
 import json
 import sqlite3
@@ -19,6 +20,15 @@ def keep_awake(on):
     """Stop Windows from going to sleep while a job runs (the screen may still turn off). Applies to this thread."""
     if sys.platform == "win32":
         ctypes.windll.kernel32.SetThreadExecutionState(0x80000001 if on else 0x80000000)
+
+
+def insist(write, *args, **fields):
+    """Keep trying until the database takes it. With a full disk the worker would otherwise stop for good."""
+    while True:
+        try:
+            return write(*args, **fields)
+        except sqlite3.Error:
+            time.sleep(5)
 
 
 class Store:
@@ -85,7 +95,6 @@ class Worker(threading.Thread):
         self.store = store
         self.wake = threading.Event()
         self.cancel_ids = set()
-        self.current = None
 
     def cancel(self, job_id):
         job = self.store.get(job_id)
@@ -95,16 +104,14 @@ class Worker(threading.Thread):
             self.cancel_ids.add(job_id)
 
     def run(self):
-        self.store.requeue_interrupted()
+        insist(self.store.requeue_interrupted)
         while True:
-            job = self.store.claim_next()
+            job = insist(self.store.claim_next)
             if not job:
                 self.wake.wait(2)
                 self.wake.clear()
                 continue
-            self.current = job["id"]
             self.process(job)
-            self.current = None
 
     def process(self, job):
         jid = job["id"]
@@ -119,12 +126,13 @@ class Worker(threading.Thread):
             pipeline.run(job, settings, report, lambda: jid in self.cancel_ids)
             self.store.update(jid, status="done", progress=1.0)
         except InterruptedError:
-            self.store.update(jid, status="cancelled", message="cancelled (finished stages are kept)")
+            insist(self.store.update, jid, status="cancelled", message="cancelled (finished stages are kept)")
         except GateError as e:
-            self.store.update(jid, status="rejected", message=str(e))
+            insist(self.store.update, jid, status="rejected", message=str(e))
         except Exception as e:  # keep the worker alive; show the error in the queue
-            traceback.print_exc()
-            self.store.update(jid, status="error", message=f"{type(e).__name__}: {e}"[:500])
+            with contextlib.suppress(OSError):  # the log may be on the full disk too
+                traceback.print_exc()
+            insist(self.store.update, jid, status="error", message=f"{type(e).__name__}: {e}"[:500])
         finally:
             self.cancel_ids.discard(jid)
             keep_awake(False)

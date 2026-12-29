@@ -61,9 +61,9 @@ def main():
 
     def open_window():
         nonlocal opened
-        opened = time.time()                    # extra arguments go to Edge (tests)
+        opened = time.time()
         subprocess.Popen([edge(), f"--app={URL}", f"--user-data-dir={profile}", "--no-first-run",
-                          "--disable-background-mode", "--window-size=1280,860", *sys.argv[1:]])
+                          "--disable-background-mode", "--window-size=1280,860"])
 
     server, store = app.serve(sock, PORT, open_window)
     threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True).start()
