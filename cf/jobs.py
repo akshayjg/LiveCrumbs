@@ -2,6 +2,7 @@
 import contextlib
 import ctypes
 import json
+import shutil
 import sqlite3
 import sys
 import threading
@@ -29,6 +30,24 @@ def insist(write, *args, **fields):
             return write(*args, **fields)
         except sqlite3.Error:
             time.sleep(5)
+
+
+def remove_folder(folder):
+    """All or nothing: Windows refuses to rename a folder while a file in it is open.
+    A video that just played stays open for a moment, so try for two seconds."""
+    old = folder.with_name(folder.name + ".deleted")
+    for wait in (.1, .3, .6, 1, None):
+        shutil.rmtree(old, ignore_errors=True)  # left by a crash in the middle of a delete
+        try:
+            folder.rename(old)
+            break
+        except FileNotFoundError:
+            return
+        except OSError:
+            if wait is None:
+                raise
+        time.sleep(wait)
+    shutil.rmtree(old)
 
 
 class Store:
@@ -87,6 +106,18 @@ class Store:
         with self.lock, self._conn() as c:
             return c.execute("UPDATE jobs SET status='cancelled', message='cancelled before start', updated=? "
                              "WHERE id=? AND status='queued'", (time.time(), job_id)).rowcount > 0
+
+    def delete(self, job):
+        """Remove a stream and its files. The files go first: if one is in use, the stream stays listed and can be deleted again."""
+        root = Path(self.path).parent
+        with self._conn() as c:                 # the download is shared by every stream made from the same video
+            shared = c.execute("SELECT 1 FROM jobs WHERE video_dir=? AND id<>?", (job["video_dir"], job["id"])).fetchone()
+        for folder, home in ((job["job_dir"], "jobs"), (None if shared else job["video_dir"], "videos")):
+            # the saved path can be wrong after the storage folder was moved: only ever delete inside this one
+            if folder and Path(folder).resolve().parent == (root / home).resolve():
+                remove_folder(Path(folder))
+        with self.lock, self._conn() as c:
+            c.execute("DELETE FROM jobs WHERE id=?", (job["id"],))
 
     @staticmethod
     def _dict(row):

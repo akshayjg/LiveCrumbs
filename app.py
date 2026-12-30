@@ -201,6 +201,21 @@ def create(store, worker, port=PORT, open_window=None, notice=""):
             worker.wake.set()
         return {}
 
+    @app.delete("/api/jobs/{jid}")
+    def delete(jid: int):
+        job_or_404(jid)
+        store.cancel_queued(jid)                # so the worker can't start it now
+        with saving:                            # a clip that is being made again belongs to this stream or its download
+            job = job_or_404(jid)
+            if job["status"] == "running":
+                raise ValueError("LiveCrumbs is still working on this stream. Cancel it first, then delete it.")
+            try:
+                store.delete(job)
+            except OSError:
+                traceback.print_exc()
+                raise HTTPException(409, "Some files of this stream are in use. Close any program that has them open, then delete it again.")
+        return {}
+
     @app.put("/api/jobs/{jid}/clips/{cid}/captions")
     def save_captions(jid: int, cid: str, b: dict = Body()):
         job = job_or_404(jid)

@@ -86,6 +86,12 @@
   },
   {
    "group": "Core (slice 1)",
+   "name": "Delete a stream and its files",
+   "status": "synthetic",
+   "note": "clicked through in a hidden browser with a test video"
+  },
+  {
+   "group": "Core (slice 1)",
    "name": "Web page (own interface)",
    "status": "synthetic",
    "note": "every action tested in a real browser on generated clips"
@@ -185,7 +191,7 @@
   },
   {
    "group": "Repo",
-   "name": "Setup script + automated tests (139)",
+   "name": "Setup script + automated tests (146)",
    "status": "built",
    "note": "pytest tests/ ~1.5 min; no network/model needed"
   }

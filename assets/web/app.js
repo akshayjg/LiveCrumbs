@@ -157,7 +157,24 @@ async function studio(id) {
   function drawHead() {
     const act = path => () => attempt(async () => { await api(`/jobs/${id}/${path}`, "POST"); await refresh(); });
     const button = active(job) ? h("button", { onclick: act("cancel") }, "Cancel") : job.status !== "done" || !job.clips.length ? h("button", { onclick: act("retry") }, "Try again") : "";
-    head.replaceChildren(h("a", { className: "back", href: "#/", ariaLabel: "Back to your streams" }, icon("back")), h("h1", {}, shortName(job)), button);
+    head.replaceChildren(h("a", { className: "back", href: "#/", ariaLabel: "Back to your streams" }, icon("back")), h("h1", {}, shortName(job)), button, active(job) ? "" : h("button", { onclick: askDelete }, "Delete"));
+  }
+  function askDelete() {
+    const no = h("button", { onclick: () => box.close() }, "Keep it");
+    const yes = h("button", { className: "main", onclick: () => attempt(async () => {
+      yes.disabled = no.disabled = true;
+      const at = video?.currentTime;
+      try {
+        if (video) { video.removeAttribute("src"); video.load(); }     // Windows can't delete a video that is open
+        await api(`/jobs/${id}`, "DELETE");
+        for (const k of [...drafts.keys()]) if (k.startsWith(`${id}/`)) drafts.delete(k);
+        await refresh(); location.hash = "#/"; toast("Stream deleted.");
+      } catch (e) { drawClip(at); throw e; }
+      finally { box.close(); }
+    }) }, "Delete");
+    const box = h("dialog", { "aria-labelledby": "ask", onclose: () => box.remove() }, h("h1", { id: "ask" }, "Delete this stream?"),
+      h("p", {}, "Its clips and downloads are removed from this PC. You can't undo this."), h("div", {}, no, yes));
+    document.body.append(box); box.showModal();
   }
   const line = progressLine(), what = h("strong"), detail = h("p"), stay = h("p", {}, state.own_window ? "You can close this window. The work carries on; open LiveCrumbs again to check on it." : "You can close this tab. Keep the app's black window open.");
   now.append(what, line, detail, stay);

@@ -1,6 +1,8 @@
 """The web server in app.py: what the page asks for, and what it must refuse. No network, no ffmpeg."""
 import json
+import threading
 import time
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -136,6 +138,76 @@ def test_cancel_and_retry(web):
     web.store.update(jid, status="running")
     web.post(f"/api/jobs/{jid}/retry")
     assert web.store.get(jid)["status"] == "running"                            # it is already being worked on
+
+
+def folders(web, jid):
+    job = web.store.get(jid)
+    return Path(job["job_dir"]), Path(job["video_dir"])
+
+
+def test_delete_removes_a_stream_and_its_files(web, done_job):
+    jdir, vdir = folders(web, done_job)
+    other = cfg.storage() / "videos" / "other"
+    other.mkdir()
+    assert web.delete(f"/api/jobs/{done_job}", headers={"Origin": "https://evil.example"}).status_code == 403 and jdir.exists()
+    assert web.delete(f"/api/jobs/{done_job}").status_code == 200
+    assert not jdir.exists() and not vdir.exists() and other.exists() and (cfg.storage() / "app.db").exists()
+    assert web.get("/api/state").json()["jobs"] == []
+    assert web.get(f"/api/jobs/{done_job}").status_code == web.delete(f"/api/jobs/{done_job}").status_code == 404
+
+
+def test_delete_keeps_the_download_while_another_stream_uses_it(web, done_job):
+    jdir, vdir = folders(web, done_job)
+    second = web.store.add("https://youtu.be/v", "ta", {})
+    web.store.update(second, status="error", video_dir=str(vdir))
+    web.delete(f"/api/jobs/{done_job}")
+    assert not jdir.exists() and (vdir / "info.json").exists() and [j["id"] for j in web.store.list()] == [second]
+    web.delete(f"/api/jobs/{second}")
+    assert not vdir.exists() and web.store.list() == []
+
+
+def test_a_running_stream_cannot_be_deleted(web, done_job):
+    jdir, vdir = folders(web, done_job)
+    web.store.update(done_job, status="running")
+    r = web.delete(f"/api/jobs/{done_job}")
+    assert r.status_code == 422 and "Cancel" in r.json()["detail"]
+    assert (jdir / "clip_01.mp4").exists() and vdir.exists() and web.store.get(done_job)
+
+
+def test_a_waiting_stream_can_be_deleted_and_never_starts(web):
+    jid = web.store.add("https://youtu.be/x", "ml")
+    assert web.delete(f"/api/jobs/{jid}").status_code == 200
+    assert web.store.claim_next() is None and web.store.list() == []
+
+
+def test_delete_waits_for_a_video_that_was_just_playing(web, done_job):
+    jdir, _ = folders(web, done_job)
+    playing = open(jdir / "clip_01.mp4", "rb")                  # Windows can't delete an open file
+    threading.Timer(.3, playing.close).start()
+    assert web.delete(f"/api/jobs/{done_job}").status_code == 200 and not jdir.exists()
+
+
+def test_a_file_in_use_keeps_the_stream_so_delete_can_be_repeated(web, done_job, monkeypatch):
+    monkeypatch.setattr(jobs.time, "sleep", lambda s: None)
+    jdir, vdir = folders(web, done_job)
+    with open(jdir / "clip_01.mp4", "rb"):
+        r = web.delete(f"/api/jobs/{done_job}")
+        assert r.status_code == 409 and "in use" in r.json()["detail"]
+        assert web.get(f"/api/jobs/{done_job}").json()["clips"][0]["rows"]              # nothing is half deleted
+    assert web.delete(f"/api/jobs/{done_job}").status_code == 200
+    assert not jdir.exists() and not vdir.exists() and web.store.list() == []
+
+
+def test_delete_never_touches_other_folders(web, tmp_path):
+    """The list stores full paths; after the storage folder was moved or copied they can point anywhere."""
+    mine = tmp_path / "Videos"
+    mine.mkdir()
+    for paths in ({"job_dir": str(mine), "video_dir": str(mine)}, {"job_dir": str(cfg.storage()), "video_dir": str(cfg.storage() / "videos")},
+                  {"job_dir": str(cfg.storage() / "jobs" / ".."), "video_dir": str(cfg.storage() / "videos" / "..")}):
+        jid = web.store.add("https://youtu.be/x", "ml")
+        web.store.update(jid, status="done", **paths)
+        assert web.delete(f"/api/jobs/{jid}").status_code == 200 and web.store.get(jid) is None
+        assert mine.exists() and (cfg.storage() / "app.db").exists()
 
 
 def test_other_websites_cannot_use_the_app(web):

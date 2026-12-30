@@ -91,6 +91,8 @@ check link (only `was_live` is accepted) → download audio → chat replay → 
 
 Each stage saves a file. **Try again** after a crash or cancel skips finished stages. A damaged file counts as missing, so its stage runs again; clips made before that are kept in the job folder as `old_clip_XX.*`.
 
+**Delete** on a stream's page removes its clips, audio, transcript and downloaded video from this PC. If another stream in the list was made from the same video, the shared files in `videos/<id>/` stay until that one is deleted too. Speech models stay. A running job must be cancelled first.
+
 If the storage folder can't be used at the start (an unplugged drive), LiveCrumbs opens with its normal folder and says so on the first screen.
 
 | Folder (inside the storage folder) | Contents |
@@ -142,7 +144,7 @@ The tests take about a minute and a half and need no network and no speech model
   - language config
   - quiet-point chunking
   - job queue
-- `tests/test_app.py`: the web server, including refusing other websites and a storage folder that can't be used
+- `tests/test_app.py`: the web server, including refusing other websites, deleting streams and a storage folder that can't be used
 - `tests/test_render_pipeline.py`:
   - frame-accurate cuts
   - a full pipeline run that is cancelled, resumed and re-run
