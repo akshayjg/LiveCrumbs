@@ -1,8 +1,8 @@
 {
  "phase": "Slice 1 of 6: link → captioned clips",
- "now": "Version 1.0.1 is out and the code is public (GPL v3). Waiting for the real-stream test on the other PC.",
+ "now": "Version 1.0.2 is out: streams can be deleted. Waiting for the real-stream test on the other PC.",
  "eta": "Per stream on CPU: ~3 h of processing per 1 h of stream (measured). Slice 1 done apart from real-stream tests.",
- "updated": "2026-12-29 15:10",
+ "updated": "2026-12-30 12:29",
  "features": [
   {
    "group": "Core (slice 1)",
@@ -87,8 +87,8 @@
   {
    "group": "Core (slice 1)",
    "name": "Delete a stream and its files",
-   "status": "synthetic",
-   "note": "clicked through in a hidden browser with a test video"
+   "status": "real",
+   "note": "packed app: a finished stream, two streams from one video, a cancelled 2 h stream"
   },
   {
    "group": "Core (slice 1)",
