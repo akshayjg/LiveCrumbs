@@ -327,16 +327,27 @@ def test_when_the_app_keeps_running(tmp_path, window, seconds_open, status, expe
     assert desktop.keep_running(tmp_path, time.time() - seconds_open, [{"status": status}]) is expected
 
 
-@pytest.mark.parametrize("asked_ago, status, expected", [(60, None, True), (400, None, False), (400, "running", True)])
-def test_when_the_linux_app_keeps_running(asked_ago, status, expected):
+@pytest.mark.parametrize("job_ends_after, stops_after", [(0, 300), (1000, 1300)])
+def test_linux_app_stops_five_minutes_after_the_last_sign_of_life(job_ends_after, stops_after, monkeypatch):
     import desktop
-    assert (desktop.page_open(time.monotonic() - asked_ago) or desktop.busy([{"status": status}])) is expected
+    from types import SimpleNamespace
+    now = [0]
+    monkeypatch.setattr(desktop, "time", SimpleNamespace(monotonic=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s)))
+    desktop.wait_for_browser(SimpleNamespace(seen=0), lambda: [{"status": "running" if now[0] < job_ends_after else "done"}])
+    assert abs(now[0] - stops_after) <= 1
 
 
-def test_an_open_page_keeps_the_linux_app_running(web):
+@pytest.mark.parametrize("path", ["/api/state", "/api/settings", "/"])
+def test_an_open_page_keeps_the_linux_app_running(web, path):
     web.app.state.seen = 0
-    web.get("/api/state")
+    web.get(path)
     assert time.monotonic() - web.app.state.seen < 5
+
+
+def test_another_website_does_not_keep_the_linux_app_running(web):
+    web.app.state.seen = 0
+    web.get("/api/state", headers={"Origin": "https://evil.example"})
+    assert web.app.state.seen == 0
 
 
 def test_a_second_copy_does_not_get_the_port():

@@ -129,7 +129,7 @@ def create(store, worker, port=PORT, open_window=None, notice=""):
     """open_window: set by desktop.py, which shows the page in its own window. notice: a problem to show on the first screen."""
     app = FastAPI(title="LiveCrumbs", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.update = ""                       # serve() fills in the number of a newer version
-    app.state.seen = time.monotonic()           # when an open page last asked for news; desktop.py stops without one
+    app.state.seen = time.monotonic()           # when a page last asked for anything; desktop.py stops without one
     own_hosts = (f"127.0.0.1:{port}", f"localhost:{port}")
     saving = threading.Lock()
 
@@ -145,6 +145,7 @@ def create(store, worker, port=PORT, open_window=None, notice=""):
         origin = request.headers.get("origin")
         if request.headers.get("host") not in own_hosts or (origin and origin not in [f"http://{h}" for h in own_hosts]):
             return JSONResponse({"detail": "Not allowed."}, 403)
+        app.state.seen = time.monotonic()
         response = await call_next(request)
         response.headers["Cache-Control"] = "no-cache"
         response.headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'"
@@ -160,7 +161,6 @@ def create(store, worker, port=PORT, open_window=None, notice=""):
 
     @app.get("/api/state")
     def state():
-        app.state.seen = time.monotonic()
         s = cfg.load()
         return {"own_window": bool(open_window), "log": str(cfg.HOME / "log.txt") if open_window else "", "notice": notice, "jobs": [job_summary(j) for j in store.list()], "gemini": picker_is_gemini(),
                 "update": {"version": app.state.update, "url": updates.PAGE} if app.state.update else None,

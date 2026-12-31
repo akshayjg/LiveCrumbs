@@ -48,9 +48,13 @@ def keep_running(profile, opened, jobs):
     return (profile / "lockfile").exists() or time.time() - opened < 20 or busy(jobs)
 
 
-def page_open(seen):
-    """Linux: a browser doesn't tell us when its tab is closed, but an open page asks for news at least once a minute."""
-    return time.monotonic() - seen < 300
+def wait_for_browser(page, jobs):
+    """Linux: a browser doesn't tell us when its tab is closed, but an open page asks for news at least once a minute.
+    Stop five minutes after the last request, or after the last job: its page may be asleep in the background."""
+    while time.monotonic() - page.seen < 300:
+        if busy(jobs()):
+            page.seen = time.monotonic()
+        time.sleep(1)
 
 
 def run_windows(start, profile):
@@ -84,8 +88,7 @@ def run_mac(start):
 def run_linux(start):
     server, store = start(lambda: webbrowser.open(URL))
     webbrowser.open(URL)
-    while page_open(server.config.app.state.seen) or busy(store.list()):
-        time.sleep(1)
+    wait_for_browser(server.config.app.state, store.list)
 
 
 def complain(text):
