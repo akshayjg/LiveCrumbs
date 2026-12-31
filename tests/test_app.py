@@ -241,7 +241,7 @@ def test_gemini_key_is_checked_encrypted_and_never_shown(web, monkeypatch):
     assert cfg.gemini_key() == key and (key.encode() not in file.read_bytes()) is cfg.WINDOWS      # encrypted only on Windows
     page = web.get("/api/settings")
     assert page.json()["gemini_key"] == "saved" and key not in page.text and web.get("/api/state").json()["gemini"]
-    file.write_bytes(b"from another PC")
+    file.write_bytes(b"\xff from another PC")
     assert cfg.gemini_key() == ""
     web.put("/api/gemini-key", json={"key": ""})
     assert not file.exists() and web.get("/api/settings").json()["gemini_key"] == ""

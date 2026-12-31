@@ -114,7 +114,7 @@ def saved_gemini_key():
     try:
         data = _key_file().read_bytes()
         return (_dpapi("CryptUnprotectData", data) if WINDOWS else data).decode()
-    except OSError:                             # no key, or a file copied from another PC or account
+    except (OSError, ValueError):               # no key, a damaged file, or one copied from another PC or account
         return ""
 
 
