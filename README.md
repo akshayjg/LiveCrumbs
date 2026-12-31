@@ -120,9 +120,9 @@ Run `setup.bat` once, then `build.bat`. The result is the folder `dist\LiveCrumb
 
 ### Release a new version
 The app looks at the [newest release](https://github.com/akshayjg/LiveCrumbs/releases/latest) at each start and shows a link when the version there is higher than its own.
-1. Raise `VERSION` in `cf/updates.py`, for example to `1.0.3`, run the tests, then `build.bat`.
+1. Raise `VERSION` in `cf/updates.py`, for example to `1.0.4`, run the tests, then `build.bat`.
 2. Zip the folder `dist\LiveCrumbs` and try it on another PC.
-3. On GitHub, make a release with the tag `v1.0.3` (the same number, with a `v`) and attach the zip as `LiveCrumbs.zip`. Everyone with an older version sees the link at their next start.
+3. On GitHub, make a release with the tag `v1.0.4` (the same number, with a `v`) and attach the zip as `LiveCrumbs.zip`. Everyone with an older version sees the link at their next start.
 
 ## Tests
 ```
