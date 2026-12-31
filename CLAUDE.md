@@ -46,14 +46,17 @@ A local web app: a small FastAPI server and a plain HTML/CSS/JS page, with no bu
 - `updates.py`: `VERSION`, and the check for a newer one among this repo's GitHub releases. Release steps are in README.md.
 - Languages: `config/languages.yaml` (indic-video-toolkit schema plus an `app:` block per language).
 
-## Status (2026-11-12)
+## Status (2026-12-31)
 Slice 1 of 6 is built.
-- **Tested on real YouTube:** the live-stream gate, audio download, section download, chat replay download.
-- **Tested only on synthetic data:**
-  - Malayalam model: it loads and runs at 2.85x real time on a Ryzen 5 5500U. On 4 min of real read-aloud speech (FLEURS, Core Ultra 7 265): letter error rate 0.40, about real time. Tamil (`small`): 0.27. No real stream yet.
-  - Gemini, with a fake client. The model id `gemini-3.8-flash` hasn't been confirmed by a real call.
-  - Chat hype, captions, render, queue, UI.
-- **Next:** the user runs a real Malayalam stream on another PC. Fix what that turns up, then build slice 2.
+- **Tested on a real stream (2026-12-31):** a 21-minute finished Malayalam class, from link to 3 captioned clips.
+  - Windows app 1.1.0 with the Malayalam model: 38 min on a Core Ultra 7 265 with 8 threads, while other tests ran. Captions are readable Malayalam with mistakes; their accuracy wasn't measured.
+  - Windows app packed with an older yt-dlp: got the newest one by itself and finished, with the `tiny` model.
+- **Measured:** letter error rate 0.40 for Malayalam and 0.27 for Tamil (`small`), on 4 min of read-aloud speech (FLEURS). Malayalam runs at 2.85x real time on a Ryzen 5 5500U.
+- **Not tested:**
+  - Gemini with a real key. The model names were checked on Google's pages on 2026-12-31.
+  - A real YouTube stream on a Mac: YouTube blocks GitHub's Macs. Everything else is tried there on each build.
+  - A stream with a chat replay from start to finish, and the other languages.
+- **Next:** the user won't work on this for a few months from 2026-12-31. After that: problem reports, then slice 2.
 
 ## Plan
 `STATUS.json` lists every feature with status `real|synthetic|built|running|todo`. A status pane on the user's laptop reads it, so update it when status changes.

@@ -1,8 +1,8 @@
 {
  "phase": "Slice 1 of 6: link → captioned clips",
- "now": "Version 1.1.0 is out: also for Mac and Linux. Waiting for the real-stream test on the other PC.",
+ "now": "Version 1.1.1 is out: keeps its YouTube downloader up to date. A real Malayalam stream worked from link to clips.",
  "eta": "Per stream on CPU: ~3 h of processing per 1 h of stream (measured). Slice 1 done apart from real-stream tests.",
- "updated": "2026-12-31 14:02",
+ "updated": "2026-12-31 16:21",
  "features": [
   {
    "group": "Core (slice 1)",
