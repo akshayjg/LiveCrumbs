@@ -7,6 +7,8 @@ import re
 import subprocess
 from pathlib import Path
 
+from . import downloader
+
 GATE_MESSAGES = {
     "is_live": "This stream is still live. Come back after it ends.",
     "is_upcoming": "This stream hasn't started yet.",
@@ -49,6 +51,7 @@ def explain(error):
 @contextlib.contextmanager
 def youtube(opts):
     """yt-dlp, with its errors explained."""
+    downloader.use_newest()
     import yt_dlp
     try:
         with yt_dlp.YoutubeDL({"quiet": True, "color": "never", **opts}) as ydl:
@@ -123,6 +126,7 @@ def download_audio(info, vdir, threads=4, hook=None):
     if info.get("local_path"):
         extract_wav(info["local_path"], wav, threads)
         return wav
+    downloader.use_newest()
     import yt_dlp
 
     def cancellable(d):
@@ -173,6 +177,7 @@ def fetch_section(info, vdir, start, end, settings):
     done = [p for p in sec_dir.glob(stem + ".*") if p.suffix in (".mp4", ".mkv", ".webm")]
     if done:
         return done[0], s
+    downloader.use_newest()
     from yt_dlp.utils import download_range_func
     h = int(settings.get("video_max_height", 720))
     opts = {"noprogress": True,

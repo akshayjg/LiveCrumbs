@@ -44,7 +44,7 @@ The app has no paid signing certificate, so Windows and Mac warn you the first t
 1. Right-click the file, choose **Properties** and allow it to run as a program. Or in a terminal: `chmod +x LiveCrumbs-Linux.AppImage`
 2. Open it. LiveCrumbs opens in your browser. It stops by itself about five minutes after you close its tab, once no stream is being worked on.
 
-**Update:** the app tells you when a newer version is out. Close LiveCrumbs, download the new file and replace the old folder or app. If YouTube links suddenly stop working, look for a new version first.
+**Update:** the app tells you when a newer version is out. Close LiveCrumbs, download the new file and replace the old folder or app. If YouTube links suddenly stop working, close LiveCrumbs and start it again: with the first link it gets the newest version of [yt-dlp](https://github.com/yt-dlp/yt-dlp), the program that downloads from YouTube. If that doesn't help, look for a new version of LiveCrumbs.
 
 Settings, clips and `log.txt` are kept in a folder of their own, so an update doesn't touch them:
 - Windows: `%LOCALAPPDATA%\LiveCrumbs`
@@ -58,7 +58,7 @@ If you close the window during a job, the job finishes first. On Windows and Lin
 - Make clips only from streams you own or have permission to use, and follow [YouTube's terms](https://www.youtube.com/t/terms).
 
 ### Your privacy
-LiveCrumbs has no account and no tracking. It goes online to reach YouTube, to download a speech model from Hugging Face the first time you use a language, to look on GitHub at each start whether there is a newer version (it sends nothing about you or your streams), and, only if you set a Gemini key, to send the transcript to Google.
+LiveCrumbs has no account and no tracking. It goes online to reach YouTube, to download a speech model from Hugging Face the first time you use a language, to look on GitHub at each start whether there is a newer version (it sends nothing about you or your streams), in the app to get the newest yt-dlp from [PyPI](https://pypi.org/project/yt-dlp/), where it is published, and, only if you set a Gemini key, to send the transcript to Google.
 
 ## Set up the web app (once)
 Needs **Python 3.11 or 3.12** and **ffmpeg with libass**. Then run the setup script in this folder:
@@ -108,7 +108,7 @@ LiveCrumbs saves the key on your computer and never shows it again. On Windows i
 | If you see | Do this |
 |---|---|
 | "Google didn't accept this key" | A new key can take a minute to start working. Wait, then paste it again. Check that you copied all of it. |
-| "The key works, but Google has no model called ..." | The key is saved. Change **Settings > Technical > Gemini model** to a model from [Google's list](https://aistudio.google.com/docs/pricing). |
+| "The key works, but Google has no model called ..." | The key is saved, and LiveCrumbs uses another free model instead. To choose it yourself, change **Settings > Technical > Gemini model** to a model from [Google's list](https://aistudio.google.com/docs/pricing). |
 | Google asks you to verify the project or your phone | Follow its steps; some accounts need this for the free tier. |
 | "Gemini's free limit is reached" | Daily limits reset at midnight Pacific time (12:30 or 13:30 in India); [see yours here](https://aistudio.google.com/rate-limit). Click **Try again** later, or choose **This computer only** first to finish without Gemini. |
 
@@ -133,6 +133,7 @@ If the storage folder can't be used at the start (an unplugged drive), LiveCrumb
 ## Layout
 `app.py` is the web server and `assets/web/` is the page. The pipeline lives in `cf/`:
 - `source.py`: YouTube or local file
+- `downloader.py`: the newest yt-dlp for the app
 - `asr.py`
 - `chat.py`
 - `picker.py`: Gemini or offline
@@ -149,12 +150,12 @@ GitHub builds the app for all three systems after every push to `main`, and make
 - **Windows:** `setup.bat` once, then `build.bat`. The result is the folder `dist\LiveCrumbs`: share all of it, not just the `.exe`.
 - **Mac, Linux:** `./setup.sh` once, then `./build.sh`. The result is one file in `dist/`. Linux also needs [appimagetool](https://github.com/AppImage/appimagetool).
 
-`desktop.py` is the only code the app adds. Build again after updating yt-dlp, because YouTube changes often break older versions.
+`desktop.py` is the only code the app adds. The app keeps its yt-dlp up to date by itself (`cf/downloader.py`).
 
 ### Release a new version
 The app looks at the [newest release](https://github.com/akshayjg/LiveCrumbs/releases/latest) at each start and shows a link when the version there is higher than its own.
-1. Raise `VERSION` in `cf/updates.py`, for example to `1.1.1`, and push it to `main`.
-2. Push a tag with the same number and a `v`: `git tag v1.1.1`, then `git push origin v1.1.1`. GitHub builds the three downloads and puts them in a draft release.
+1. Raise `VERSION` in `cf/updates.py`, for example to `1.1.2`, and push it to `main`.
+2. Push a tag with the same number and a `v`: `git tag v1.1.2`, then `git push origin v1.1.2`. GitHub builds the three downloads and puts them in a draft release.
 3. Download them from the draft, try them, write what's new and publish it. Everyone with an older version sees the link at their next start.
 
 ## Tests
@@ -179,6 +180,7 @@ The tests take about a minute and a half and need no network and no speech model
   - language config
   - quiet-point chunking
   - job queue
+- `tests/test_downloader.py`: how the app updates yt-dlp, and what happens when that fails (no network)
 - `tests/test_app.py`: the web server, including refusing other websites, deleting streams and a storage folder that can't be used
 - `tests/test_render_pipeline.py`:
   - frame-accurate cuts

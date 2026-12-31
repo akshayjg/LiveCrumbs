@@ -315,6 +315,23 @@ def test_gemini_reply_without_usable_clips_is_asked_again(monkeypatch, tmp_path)
     assert [c["title"] for c in picker.pick(TR, {}, langs.get("ml"), s, tmp_path)] == ["t"]
 
 
+@pytest.mark.parametrize("mode, retired, picker_used", [
+    ("auto", 1, "gemini:" + picker.SPARE_MODELS[0]), ("gemini", 2, "gemini:" + picker.SPARE_MODELS[1]), ("auto", 3, "offline"), ("gemini", 3, None)])
+def test_a_retired_gemini_model_does_not_stop_the_job(mode, retired, picker_used, monkeypatch, tmp_path):
+    from google import genai
+    from google.genai import errors
+    gone = errors.APIError(404, {"error": {"message": "not found"}})
+    good = json.dumps({"clips": [{"start": 0, "end": 30, "title": "t", "reason": "r", "score": 50}]})
+    monkeypatch.setattr(genai, "Client", _fake_client([gone] * retired + [good], []))
+    monkeypatch.setenv("GOOGLE_API_KEY", "test-not-a-key")
+    s = {"llm": mode, "gemini_model": "gemini-3.8-flash"}
+    if picker_used:
+        assert {c["picker"] for c in picker.pick(TR, {}, langs.get("ml"), s, tmp_path)} == {picker_used}
+    else:
+        with pytest.raises(RuntimeError, match="error 404"):
+            picker.pick(TR, {}, langs.get("ml"), s, tmp_path)
+
+
 def test_gemini_mode_without_key(monkeypatch, tmp_path):
     from cf import settings
     monkeypatch.setattr(settings, "SETTINGS_FILE", tmp_path / "settings.json")      # not the key saved on this PC

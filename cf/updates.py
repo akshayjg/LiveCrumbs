@@ -2,7 +2,7 @@
 import re
 import urllib.request
 
-VERSION = "1.1.0"               # the release on GitHub must have the same number: v1.1.0
+VERSION = "1.1.1"               # the release on GitHub must have the same number: v1.1.1
 PAGE = "https://github.com/akshayjg/LiveCrumbs/releases/latest"
 
 

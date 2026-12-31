@@ -8,6 +8,8 @@ from . import chat
 from .asr import fmt
 from .settings import gemini_key, read_json, write_json
 
+# when Google retires the chosen model: also free, no end date known (checked 2026-12-31)
+SPARE_MODELS = ("gemini-3.6-flash", "gemini-3.5-flash-lite")
 GEMINI_TIMEOUT_MS = 300_000     # the library's own default is to wait forever
 EDGE_PAD_S = 0.25    # silence kept around a clip, so words aren't cut off abruptly
 
@@ -25,6 +27,10 @@ SCHEMA = {
         "required": ["start", "end", "title", "reason", "score"]}}},
     "required": ["clips"],
 }
+
+
+class ModelGone(RuntimeError):
+    pass
 
 
 def build_prompt(transcript, hype, lang, n, min_s, max_s, extra=""):
@@ -54,7 +60,7 @@ def check_gemini(key, model):
         client.models.get(model=model)
     except errors.APIError as e:
         if e.code == 404:
-            return f"The key works, but Google has no model called {model}. Change it under Technical."
+            return f"The key works, but Google has no model called {model}. LiveCrumbs will use another free one; you can choose it under Technical."
         if e.code in (400, 401, 403):
             raise ValueError("Google didn't accept this key. Copy it again and check that nothing is missing.")
         raise ValueError(f"Google couldn't check the key just now (error {e.code}). Try again in a minute.")
@@ -73,8 +79,7 @@ def _gemini(prompt, model, cache_dir, usable=bool):
     from google import genai
     from google.genai import errors, types
     client = genai.Client(api_key=gemini_key(), http_options=types.HttpOptions(timeout=GEMINI_TIMEOUT_MS))
-    cfg = types.GenerateContentConfig(response_mime_type="application/json", response_json_schema=SCHEMA,
-                                      temperature=0.4)
+    cfg = types.GenerateContentConfig(response_mime_type="application/json", response_json_schema=SCHEMA)
     for attempt in range(4):
         try:
             resp = client.models.generate_content(model=model, contents=prompt, config=cfg)
@@ -91,7 +96,7 @@ def _gemini(prompt, model, cache_dir, usable=bool):
             why = ("Gemini's free limit is reached. Try again later" if e.code == 429
                    else f"Gemini has a problem just now (error {e.code}). Try again later" if e.code >= 500
                    else f"Gemini refused (error {e.code}). Check the Gemini key and model in Settings")
-            raise RuntimeError(why + ", or choose This computer only in Settings. The transcript is kept.") from e
+            raise (ModelGone if e.code == 404 else RuntimeError)(why + ", or choose This computer only in Settings. The transcript is kept.") from e
         except ValueError as e:
             if attempt < 3:
                 continue
@@ -180,11 +185,19 @@ def pick(transcript, hype, lang, settings, cache_dir, n=None, extra=""):
     use_gemini = mode == "gemini" or (mode == "auto" and gemini_key())
     if mode == "gemini" and not gemini_key():
         raise RuntimeError("Gemini is selected but there is no key. Add one in Settings, then try again.")
-    if use_gemini:
-        raw = _gemini(build_prompt(transcript, hype, lang, n, min_s, max_s, extra), settings["gemini_model"], cache_dir,
-                      usable=lambda d: snap(d, transcript, n, min_s, max_s))
-        picker = f"gemini:{settings['gemini_model']}"
-    else:
+    raw = gone = None
+    for model in dict.fromkeys((settings["gemini_model"], *SPARE_MODELS)) if use_gemini else ():
+        try:
+            raw = _gemini(build_prompt(transcript, hype, lang, n, min_s, max_s, extra), model, cache_dir,
+                          usable=lambda d: snap(d, transcript, n, min_s, max_s))
+            picker = f"gemini:{model}"
+            break
+        except ModelGone as e:
+            print(f"Google has no model called {model} any more")
+            gone = gone or e
+    if gone and raw is None and mode == "gemini":
+        raise gone
+    if raw is None:
         raw, picker = offline(transcript, hype, n, min_s, max_s), "offline"
     clips = snap(raw, transcript, n, min_s, max_s)
     for c in clips:

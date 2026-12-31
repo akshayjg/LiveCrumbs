@@ -3,7 +3,7 @@
 name: Build
 on:
   push:
-    branches: [main]
+    branches: [main, keep-working]
     tags: ["v*"]
   workflow_dispatch:
 permissions:
