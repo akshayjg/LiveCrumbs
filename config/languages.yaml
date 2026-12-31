@@ -116,6 +116,7 @@ languages:
       history: []
     app:
       asr_model: smcproject/vegam-whisper-medium-ml-int8
+      asr_revision: "9f9d8e6b7e8e00302c5b579798f6348af335cbb8"   # the commit on Hugging Face; move it only after measuring the new one
       asr_note: 785 MB Malayalam fine-tune (CTranslate2 int8)
       asr_window_s: 15   # Whisper writes at most 448 tokens per window; 30 s of Malayalam needs about 640, so half was lost
       hype_words: []
@@ -179,6 +180,7 @@ languages:
       history: []
     app:
       asr_model: collabora/faster-whisper-small-hindi
+      asr_revision: "92e09a8982af971cf2033ed592d4ef8b249baad2"
       asr_note: 484 MB Hindi fine-tune (CTranslate2), CC-BY-4.0
       hype_words: []
       profanity: []
@@ -236,6 +238,7 @@ languages:
       history: []
     app:
       asr_model: small
+      asr_revision: "536b0662742c02347bc0e980a01041f333bce120"
       asr_note: multilingual Whisper small via faster-whisper (Systran/faster-whisper-small) [size unverified]
       hype_words: []
       profanity: []
@@ -270,6 +273,7 @@ languages:
       history: []
     app:
       asr_model: small
+      asr_revision: "536b0662742c02347bc0e980a01041f333bce120"
       asr_note: 486 MB multilingual Whisper small (Systran/faster-whisper-small), the same files as Tamil
       hype_words: []
       profanity: []
@@ -306,6 +310,7 @@ languages:
       history: []
     app:
       asr_model: ukta-app/whisper-telugu-ct2
+      asr_revision: "bbe04dab5f753b0fb572b2ce783ea07d8fd93cb0"
       asr_note: 253 MB Telugu fine-tune (int8 of vasista22/whisper-telugu-small)
       hype_words: []
       profanity: []
@@ -342,6 +347,7 @@ languages:
       history: []
     app:
       asr_model: ukta-app/whisper-kannada-ct2
+      asr_revision: "a0fdbbf6f4c94de41dc3a116be3161c4a6efd3eb"
       asr_note: 253 MB Kannada fine-tune (int8 of vasista22/whisper-kannada-small)
       hype_words: []
       profanity: []
@@ -377,6 +383,7 @@ languages:
       history: []
     app:
       asr_model: SayedShaun/bengali-whisper-medium-ct2
+      asr_revision: "32da13b97a574b1265c90cced9c90b440fe4b557"
       asr_note: 778 MB Bengali fine-tune (int8, by tugstugi); writes no punctuation
       hype_words: []
       profanity: []
@@ -412,6 +419,7 @@ languages:
       history: []
     app:
       asr_model: HundredKicks/faster-whisper-IndicWhisper-Medium-Marathi
+      asr_revision: "2ef2fb181be0a26a94f9994399e0b1fdb14f6bf1"
       asr_note: 1531 MB Marathi fine-tune of Whisper medium
       hype_words: []
       profanity: []
@@ -447,6 +455,7 @@ languages:
       history: []
     app:
       asr_model: ukta-app/whisper-gujarati-ct2
+      asr_revision: "9d287cf578580dea67d8e87b34532d788993fb9d"
       asr_note: 253 MB Gujarati fine-tune (int8 of vasista22/whisper-gujarati-small)
       hype_words: []
       profanity: []

@@ -1,5 +1,6 @@
 """Fast tests: no ffmpeg, no network, no models."""
 import json
+import re
 import subprocess
 import sys
 import unicodedata
@@ -405,6 +406,18 @@ def test_language_config(code):
     assert lang["app"]["asr_model"] and lang["whisper_code"]
     assert langs.font_file(lang).exists()
     assert any(c == code for _, c in langs.choices())
+    assert re.fullmatch("[0-9a-f]{40}", lang["app"]["asr_revision"])     # one exact version; a name like "main" can move
+
+
+def test_one_speech_model_has_one_version():                    # two languages with different ones would download it twice
+    apps = [lang["app"] for lang in langs.load_all()["languages"].values()]
+    assert len({(a["asr_model"], a["asr_revision"]) for a in apps}) == len({a["asr_model"] for a in apps})
+
+
+@pytest.mark.parametrize("own_choice, pinned", [("", True), ("small", True), ("tiny", False), ("me/my-model", False)])
+def test_only_the_models_we_chose_are_pinned(own_choice, pinned):
+    ta = langs.get("ta")
+    assert asr.revision_for(ta, {"asr_model_override": own_choice}) == (ta["app"]["asr_revision"] if pinned else None)
 
 
 def test_playlist_link_is_refused_without_opening_its_videos(monkeypatch):
@@ -463,6 +476,7 @@ def test_transcribe_returns_existing_without_loading_model(tmp_path):
 
 # --- speech model download (the real huggingface_hub, against a small local copy of the site) ---------------
 MB = 1024 * 1024
+PINNED, GONE = "b" * 40, "c" * 40
 
 
 def _hugging_face_is_at(address, monkeypatch):
@@ -473,25 +487,33 @@ def _hugging_face_is_at(address, monkeypatch):
 
 @pytest.fixture()
 def model_site(monkeypatch):
-    """Serves one model, "o/m", whose model.bin is 4 MB and arrives 1 MB at a time."""
+    """Serves one model, "o/m", whose model.bin is 4 MB and arrives 1 MB at a time.
+    Its newest version is aaa..., every other version is there too, except GONE. Any other model has only a tokenizer."""
     import http.server
     import threading
     import time
     import types
     files = {"config.json": b"{}", "tokenizer.json": b"{}", "vocabulary.txt": b"a" * 9000, "model.bin": b"x" * (4 * MB), "notes.md": b"n"}
-    site = types.SimpleNamespace(got=[], cut_off=threading.Event())
-    commit = "a" * 40
+    site = types.SimpleNamespace(got=[], paths=[], files=files, cut_off=threading.Event())
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
             name = self.path.split("?")[0].rsplit("/", 1)[-1]
             listing = self.path.startswith("/api/")
+            site.paths.append(self.path)
+            commit = (re.findall("[0-9a-f]{40}", self.path) or ["a" * 40])[0]
+            if commit == GONE:
+                self.send_response(404)
+                self.send_header("X-Error-Code", "RevisionNotFound")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
             if "/tree/" in self.path:
                 body = json.dumps([{"type": "file", "path": n, "size": len(b), "oid": f"{i:040x}"} for i, (n, b) in enumerate(files.items())]).encode()
             elif listing:
                 body = json.dumps({"id": "o/m", "sha": commit, "siblings": [{"rfilename": n} for n in files]}).encode()
             else:
-                body = files[name]
+                body = files[name] if "/o/m/" in self.path else b"the shared one"
             if name == "model.bin":
                 time.sleep(.7)                  # the biggest file is often the last to start
             self.send_response(200)
@@ -563,6 +585,32 @@ def test_speech_model_download_without_internet_is_explained(tmp_path, monkeypat
         _hugging_face_is_at(f"http://127.0.0.1:{s.getsockname()[1]}", monkeypatch)
         with pytest.raises(RuntimeError, match="speech model couldn't be downloaded.*internet connection"):
             asr.download_model("o/m", tmp_path, lambda *a: None)
+
+
+def test_pinned_speech_model_ignores_a_newer_version(model_site, tmp_path, monkeypatch):
+    from faster_whisper.utils import download_model
+    asr.download_model("o/m", tmp_path, lambda *a: None, PINNED)
+    assert [p for p in model_site.paths if "model.bin" in p] and all(PINNED in p for p in model_site.paths), model_site.paths
+    _hugging_face_is_at("http://127.0.0.1:9", monkeypatch)
+    asr.download_model("o/m", tmp_path, lambda *a: None, PINNED)        # works when Hugging Face is down
+    assert Path(download_model("o/m", cache_dir=str(tmp_path), local_files_only=True, revision=PINNED)).name == PINNED
+
+
+def test_model_without_a_tokenizer_gets_a_pinned_one(model_site, tmp_path, monkeypatch):
+    """The Malayalam model has none. The speech library would then fetch the newest one itself, at every start of a job."""
+    del model_site.files["tokenizer.json"]
+    asr.download_model("o/m", tmp_path, lambda *a: None, PINNED)
+    tokenizer = tmp_path / "models--o--m" / "snapshots" / PINNED / "tokenizer.json"
+    assert tokenizer.read_bytes() == b"the shared one"
+    asked = [p for p in model_site.paths if "/o/m/" not in p]
+    assert asked and all(p.startswith("/openai/whisper-tiny/") and re.search("/[0-9a-f]{40}/", p) for p in asked), asked
+    _hugging_face_is_at("http://127.0.0.1:9", monkeypatch)
+    asr.download_model("o/m", tmp_path, lambda *a: None, PINNED)        # and only once
+
+
+def test_removed_speech_model_version_is_explained(model_site, tmp_path):
+    with pytest.raises(RuntimeError, match="no longer on Hugging Face.*newer version of LiveCrumbs"):
+        asr.download_model("o/m", tmp_path, lambda *a: None, GONE)
 
 
 def test_own_speech_model_folder_is_not_downloaded(tmp_path):
@@ -784,10 +832,10 @@ def test_transcription_resumes_with_the_right_times(tmp_path, monkeypatch):
 def test_speech_options_fit_indian_scripts(tmp_path, monkeypatch, code, window):
     """Whisper's own loop check calls correct Tamil a loop, and 30 s of Malayalam is more than it can write at once."""
     import faster_whisper
-    seen = {}
+    seen, loaded = {}, {}
 
     class Model:
-        def __init__(self, *a, **k): pass
+        def __init__(self, *a, **k): loaded.update(k)
 
         def transcribe(self, audio, **k):
             seen.update(k)
@@ -802,3 +850,4 @@ def test_speech_options_fit_indian_scripts(tmp_path, monkeypatch, code, window):
     correct = "வணிகம் சம்பந்தமான சுற்றுலா பயணங்களுக்கு முன்பே திட்டமிட்டு விடுதிகளில் அறைகளை பதிவு செய்து கொள்ள வேண்டும்"
     assert ratio(correct) < seen["compression_ratio_threshold"] < ratio("எனக்கு தெரியும் " * 20)
     assert seen["condition_on_previous_text"] is False and seen["chunk_length"] == window
+    assert loaded["revision"] == langs.get(code)["app"]["asr_revision"]         # the version that was downloaded

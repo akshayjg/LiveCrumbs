@@ -62,7 +62,7 @@ def run(job, settings, report, should_stop):
 
     if not have_transcript:
         step("model")
-        asr.download_model(model_id, root / "models", lambda f, m: step("model", f, m))
+        asr.download_model(model_id, root / "models", lambda f, m: step("model", f, m), asr.revision_for(lang, settings))
     step("transcribe", 0, "loading the speech model")
     transcript = asr.transcribe(wav, lang, settings, tpath, lambda f, m: step("transcribe", f, m), should_stop)
 

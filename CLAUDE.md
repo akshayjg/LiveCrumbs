@@ -1,6 +1,6 @@
 # LiveCrumbs: notes for Claude
 
-A local web app: a small FastAPI server and a plain HTML/CSS/JS page, with no build step. The user pastes a **finished YouTube live stream** link and gets captioned 9:16 clips. Malayalam is the main language; Hindi, Tamil, English, Telugu, Kannada, Bengali, Marathi and Gujarati are configured but only the Tamil/English speech model has been run. One user, running on Windows. See README.md for setup, how a job runs and the folder layout.
+A local web app: a small FastAPI server and a plain HTML/CSS/JS page, with no build step. The user pastes a **finished YouTube live stream** link and gets captioned 9:16 clips. It is for Indian languages in general, not mainly Malayalam: Bengali, Gujarati, Hindi, Kannada, Malayalam, Marathi, Tamil and Telugu, plus English. Only the Malayalam and Tamil/English speech models have been run. One user, running on Windows. See README.md for setup, how a job runs and the folder layout.
 
 ## Commands
 - Run the app: `run.bat` (opens http://127.0.0.1:7860).
@@ -30,7 +30,7 @@ A local web app: a small FastAPI server and a plain HTML/CSS/JS page, with no bu
 - `../desktop.py`: the standalone app: the same server on port 7861, shown in an Edge app window. The user wants both ways kept: the app, and the web app run from the code for people who don't trust an `.exe`.
 - `../assets/web/`: the page. Look: modern and minimalist, as the user asked: black, white and one orange accent, hairlines instead of boxes, Anek typeface, follows the Windows light or dark setting. Not Apple-looking. Before adding anything to a screen, ask whether it can be left out. No outside fonts or files; use `textContent`, never `innerHTML`, for titles and captions.
 - `source.py`: yt-dlp gate, audio, chat replay, section-only video downloads. `explain()` turns yt-dlp errors into plain messages.
-- `asr.py`: faster-whisper on CPU int8. ~10-min chunks cut at quiet points, with a checkpoint after each chunk. `download_model()` fetches the model first, with progress and cancel. The loop limit and Malayalam's 15 s windows (`asr_window_s`) were measured on FLEURS speech (2026-12-29): with Whisper's defaults Tamil took about 5x longer, and both languages lost about half their text.
+- `asr.py`: faster-whisper on CPU int8. ~10-min chunks cut at quiet points, with a checkpoint after each chunk. `download_model()` fetches the model first, with progress and cancel. Each model is pinned to one commit (`asr_revision` in `languages.yaml`; `TOKENIZER` in `asr.py` for Malayalam, whose model has no tokenizer). To move a pin, measure the new version first. A model typed into Settings is not pinned. The loop limit and Malayalam's 15 s windows (`asr_window_s`) were measured on FLEURS speech (2026-12-29): with Whisper's defaults Tamil took about 5x longer, and both languages lost about half their text.
 - `chat.py`: hype curve from the chat replay. Message rate is shifted back by the reaction lag and divided by a rolling median.
 - `picker.py`: Gemini (JSON schema, retry, response cache) or the offline heuristic. `snap()` validates every clip and pads its edges into silence.
 - `captions.py`: ASS subtitles (libass + HarfBuzz shape Indic conjuncts).

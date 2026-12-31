@@ -2,7 +2,7 @@
 
 # LiveCrumbs
 
-Paste a **finished YouTube live stream** link → get captioned 9:16 clips. Malayalam first; also set up for Hindi, Tamil, English, Telugu, Kannada, Bengali, Marathi and Gujarati.
+Paste a **finished YouTube live stream** link → get captioned 9:16 clips. Made for Indian languages: Bengali, Gujarati, Hindi, Kannada, Malayalam, Marathi, Tamil and Telugu. English works too.
 
 It works without any key. With a [free Gemini key](#get-a-free-gemini-key), Google's Gemini reads the transcript and picks the moments.
 
@@ -48,7 +48,7 @@ Leave 15-20 GB free on the storage drive: a 1 h stream needs about 115 MB of aud
 Double-click `run.bat` (or `.venv\Scripts\python app.py`). It opens http://127.0.0.1:7860, which is reachable only from this computer.
 
 - **Gemini (optional):** see [Get a free Gemini key](#get-a-free-gemini-key). Without a key, an offline picker (chat spikes + dense speech) chooses the clips.
-- **Speech models** download on first use into `<storage>/models/`. Each one downloads with the first job in its language, never before; the page shows how far it is. If you cancel it, it starts from the beginning the next time. In a 4-minute test of clear, read-aloud speech, about 40% of Malayalam letters and 27% of Tamil letters were wrong or missing, so check the captions. The other languages, and real streams, are untested.
+- **Speech models** download on first use into `<storage>/models/`. Each one downloads with the first job in its language, never before; the page shows how far it is. If you cancel it, it starts from the beginning the next time. LiveCrumbs always uses the same version of these models (`asr_revision` in `config/languages.yaml`), so your captions change only when you update LiveCrumbs. A model you type into **Settings > Technical > Speech model** is always the newest one. In a 4-minute test of clear, read-aloud speech, about 40% of Malayalam letters and 27% of Tamil letters were wrong or missing, so check the captions. The other languages, and real streams, are untested.
 
   | Language | Speech model | Download |
   |---|---|---|
@@ -138,7 +138,7 @@ The tests take about a minute and a half and need no network and no speech model
   - Gemini retry, cache and error messages (fake client)
   - YouTube error messages
   - damaged files
-  - speech model download: progress and cancel (local web server)
+  - speech model download: progress, cancel and pinned versions (local web server)
   - the check for a newer version (local web server)
   - captions and caption edits
   - language config

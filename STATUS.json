@@ -2,7 +2,7 @@
  "phase": "Slice 1 of 6: link → captioned clips",
  "now": "Version 1.0.2 is out: streams can be deleted. Waiting for the real-stream test on the other PC.",
  "eta": "Per stream on CPU: ~3 h of processing per 1 h of stream (measured). Slice 1 done apart from real-stream tests.",
- "updated": "2026-12-30 12:29",
+ "updated": "2026-12-30 13:34",
  "features": [
   {
    "group": "Core (slice 1)",
@@ -58,9 +58,9 @@
   },
   {
    "group": "Core (slice 1)",
-   "name": "Speech model download: progress and cancel",
+   "name": "Speech model download: progress, cancel, pinned versions",
    "status": "real",
-   "note": "real 78 MB model from Hugging Face"
+   "note": "real models from Hugging Face (tiny, small); all 8 pinned versions checked there, not all downloaded"
   },
   {
    "group": "Core (slice 1)",
@@ -191,7 +191,7 @@
   },
   {
    "group": "Repo",
-   "name": "Setup script + automated tests (146)",
+   "name": "Setup script + automated tests (154)",
    "status": "built",
    "note": "pytest tests/ ~1.5 min; no network/model needed"
   }

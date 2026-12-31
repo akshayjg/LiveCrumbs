@@ -193,13 +193,16 @@ def test_damaged_files_are_made_again(stream, settings, monkeypatch):
 
 def test_damaged_transcript_fetches_the_audio_again(stream, settings, monkeypatch):
     job, vdir = _job_with_transcript(stream, settings)
-    asr.transcript_path(vdir, "ml", "test").write_bytes(b"\0" * 300)
+    app, settings = langs.get("ml")["app"], {**settings, "asr_model_override": ""}
+    asr.transcript_path(vdir, "ml", app["asr_model"]).write_bytes(b"\0" * 300)
     monkeypatch.setattr(render, "render_clip", lambda *a, **k: None)
-    monkeypatch.setattr(asr, "download_model", lambda model, folder, report: report(.5, "2 of 4 MB"))
+    got = []
+    monkeypatch.setattr(asr, "download_model", lambda model, folder, report, revision: (got.append((model, revision)), report(.5, "2 of 4 MB")))
     monkeypatch.setattr(asr, "transcribe", lambda wav, *a: make_transcript(60) if wav.exists() else pytest.fail("no audio"))
     seen = []
     assert len(pipeline.run(job, settings, lambda *a, **k: seen.append(a), lambda: False)) == 2
     assert ("model", .5, "2 of 4 MB") in seen                   # the model download is a step of its own on the page
+    assert got == [(app["asr_model"], app["asr_revision"])]
 
 
 def test_cancel_is_noticed_during_the_model_download(stream, settings, monkeypatch):
@@ -207,7 +210,7 @@ def test_cancel_is_noticed_during_the_model_download(stream, settings, monkeypat
     asr.transcript_path(vdir, "ml", "test").unlink()
     asked = []
 
-    def slow_download(model, folder, report):
+    def slow_download(model, folder, report, revision):
         asked.append(model)
         report(.5, "2 of 4 MB")
         pytest.fail("cancel was ignored")
