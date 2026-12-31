@@ -8,6 +8,7 @@ PY=.venv-build/bin/python
 MAC=; [ "$(uname)" = Darwin ] && MAC=1
 # -U: without it pip keeps an old yt-dlp, and YouTube downloads break sooner or later.
 "$PY" -m pip install -q -U -r requirements.txt pyinstaller pillow ${MAC:+pywebview}
+PATH="/opt/homebrew/opt/ffmpeg-full/bin:$PATH"     # Homebrew on a Mac keeps this one off PATH
 FF=$(command -v ffmpeg); FP=$(command -v ffprobe)
 rm -rf build dist
 mkdir build

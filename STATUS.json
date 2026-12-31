@@ -179,7 +179,7 @@
   },
   {
    "group": "Repo",
-   "name": "Standalone app (build.bat)",
+   "name": "Standalone app (Windows, Mac, Linux)",
    "status": "synthetic",
    "note": "unsigned; tested on the build PC only"
   },
@@ -191,7 +191,7 @@
   },
   {
    "group": "Repo",
-   "name": "Setup script + automated tests (154)",
+   "name": "Setup script + automated tests (163)",
    "status": "built",
    "note": "pytest tests/ ~1.5 min; no network/model needed"
   }

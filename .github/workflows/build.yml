@@ -34,7 +34,7 @@ jobs:
           case "$RUNNER_OS" in
             Windows)
               get https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-full_build.zip f.zip f9a83be8f97b8989a223a15e4af234accd0842bacf7c126af5a3aae759785e48
-              unzip -q f.zip && cygpath -w "$PWD/ffmpeg-9.1-full_build/bin" >> "$GITHUB_PATH" ;;
+              7z x -y -bso0 f.zip && cygpath -w "$PWD/ffmpeg-9.1-full_build/bin" >> "$GITHUB_PATH" ;;
             macOS)
               U=https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1
               get $U/ffmpeg.zip f.zip 1f66e9a690a7f1c9e60b012379f8869c11818d1797f45b21dbb2f2564ba61ae1
@@ -49,8 +49,8 @@ jobs:
           esac
       - name: Set up
         run: |
-          if [ "$RUNNER_OS" = Windows ]; then cmd //d //c "$(cygpath -w "$PWD/setup.bat")"; ln -s Scripts .venv/bin 2>/dev/null || true; else ./setup.sh; fi
-          P=$(ls .venv/bin/python .venv/Scripts/python.exe 2>/dev/null | head -1); echo "PY=$P" >> "$GITHUB_ENV"
+          if [ "$RUNNER_OS" = Windows ]; then cmd //d //c "$(cygpath -w "$PWD/setup.bat")"; P=.venv/Scripts/python.exe; else ./setup.sh; P=.venv/bin/python; fi
+          echo "PY=$P" >> "$GITHUB_ENV"
           "$P" -m pip install -q -r requirements-dev.txt
       - name: Test
         run: |
@@ -74,7 +74,7 @@ jobs:
         run: |
           T="$RUNNER_TEMP/try"; mkdir "$T"
           case "$RUNNER_OS" in
-            Windows) unzip -q dist/LiveCrumbs-Windows.zip -d "$T"; APP="$T/LiveCrumbs/LiveCrumbs.exe" ;;
+            Windows) 7z x -y -bso0 -o"$T" dist/LiveCrumbs-Windows.zip; APP="$T/LiveCrumbs/LiveCrumbs.exe" ;;
             macOS) hdiutil attach -quiet -mountpoint "$T/dmg" dist/LiveCrumbs-Mac.dmg; ditto "$T/dmg/LiveCrumbs.app" "$T/LiveCrumbs.app"
               codesign --verify --deep --strict "$T/LiveCrumbs.app"; APP="$T/LiveCrumbs.app/Contents/MacOS/LiveCrumbs" ;;
             Linux) APP=dist/LiveCrumbs-Linux.AppImage ;;

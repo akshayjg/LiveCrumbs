@@ -16,6 +16,7 @@ fi
 echo "Installing Python packages (first run downloads ~300 MB) ..."
 .venv/bin/python -m pip install -q --upgrade pip
 .venv/bin/python -m pip install -q -U -r requirements.txt || exit 1
+PATH="/opt/homebrew/opt/ffmpeg-full/bin:$PATH"     # Homebrew on a Mac keeps this one off PATH
 if ! ffmpeg -hide_banner -filters 2>/dev/null | grep -q " subtitles "; then
   echo "ffmpeg is missing, or yours can't burn in captions (it needs libass)."
   echo "Install it, then run ./setup.sh again. Mac: brew install ffmpeg-full. Ubuntu and Debian: sudo apt install ffmpeg"
