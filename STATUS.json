@@ -1,8 +1,8 @@
 {
  "phase": "Slice 1 of 6: link → captioned clips",
- "now": "Version 1.0.3 is out: each speech model stays at one exact version. Waiting for the real-stream test on the other PC.",
+ "now": "Version 1.1.0 is out: also for Mac and Linux. Waiting for the real-stream test on the other PC.",
  "eta": "Per stream on CPU: ~3 h of processing per 1 h of stream (measured). Slice 1 done apart from real-stream tests.",
- "updated": "2026-12-31 09:40",
+ "updated": "2026-12-31 14:02",
  "features": [
   {
    "group": "Core (slice 1)",
@@ -181,7 +181,7 @@
    "group": "Repo",
    "name": "Standalone app (Windows, Mac, Linux)",
    "status": "synthetic",
-   "note": "unsigned; tested on the build PC only"
+   "note": "unsigned; GitHub makes a clip with each packed app; nobody has tried it on a real Mac or Linux PC yet"
   },
   {
    "group": "Repo",
