@@ -55,7 +55,7 @@ jobs:
       - name: Test
         run: |
           "$PY" -m pytest tests/test_app.py -q > a.txt 2>&1 & A=$!
-          "$PY" -m pytest tests/test_units.py -q > u.txt 2>&1 & U=$!
+          "$PY" -m pytest $(ls tests/test_*.py | grep -v -e test_app -e test_render) -q > u.txt 2>&1 & U=$!     # every other file, new ones too
           "$PY" -m pytest tests/test_render_pipeline.py -q > r.txt 2>&1 & R=$!
           bad=0; for p in $A $U $R; do wait $p || bad=1; done
           tail -n 60 a.txt u.txt r.txt; exit $bad
