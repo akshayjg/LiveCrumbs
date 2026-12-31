@@ -2,8 +2,11 @@
 import contextlib
 import ctypes
 import json
+import os
 import shutil
+import signal
 import sqlite3
+import subprocess
 import sys
 import threading
 import time
@@ -17,10 +20,30 @@ COLS = ["id", "url", "lang", "title", "status", "stage", "progress", "message", 
         "created", "updated"]
 
 
+_awake = None
+
+
 def keep_awake(on):
-    """Stop Windows from going to sleep while a job runs (the screen may still turn off). Applies to this thread."""
+    """Stop the computer from going to sleep while a job runs (the screen may still turn off). On Windows it applies to this thread;
+    Mac and Linux have a program for it, which also ends when LiveCrumbs does."""
+    global _awake
     if sys.platform == "win32":
         ctypes.windll.kernel32.SetThreadExecutionState(0x80000001 if on else 0x80000000)
+    elif on:
+        pid = str(os.getpid())
+        cmd = ["caffeinate", "-i", "-w", pid] if sys.platform == "darwin" else [
+            "systemd-inhibit", "--what=idle:sleep", "--who=LiveCrumbs", "--why=Making clips", "tail", "-f", f"--pid={pid}", "/dev/null"]
+        try:
+            _awake = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        except OSError:                         # a Linux without systemd: the job still runs
+            pass
+    elif _awake:
+        try:
+            os.killpg(_awake.pid, signal.SIGTERM)   # the program and what it started
+        except ProcessLookupError:
+            pass
+        _awake.wait()
+        _awake = None
 
 
 def insist(write, *args, **fields):

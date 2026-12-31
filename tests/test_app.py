@@ -1,5 +1,6 @@
 """The web server in app.py: what the page asks for, and what it must refuse. No network, no ffmpeg."""
 import json
+import sys
 import threading
 import time
 from pathlib import Path
@@ -187,6 +188,7 @@ def test_delete_waits_for_a_video_that_was_just_playing(web, done_job):
     assert web.delete(f"/api/jobs/{done_job}").status_code == 200 and not jdir.exists()
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="only Windows refuses to delete an open file")
 def test_a_file_in_use_keeps_the_stream_so_delete_can_be_repeated(web, done_job, monkeypatch):
     monkeypatch.setattr(jobs.time, "sleep", lambda s: None)
     jdir, vdir = folders(web, done_job)
@@ -217,6 +219,13 @@ def test_other_websites_cannot_use_the_app(web):
     assert web.post("/api/jobs", json=body, headers={"Origin": HOME}).status_code == 200
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Mac and Linux only")
+def test_only_this_account_can_read_the_gemini_key_file(web):
+    cfg.save_gemini_key("first")
+    cfg.save_gemini_key("second")
+    assert cfg.saved_gemini_key() == "second" and cfg._key_file().stat().st_mode & 0o777 == 0o600
+
+
 def test_gemini_key_is_checked_encrypted_and_never_shown(web, monkeypatch):
     import app
     for name in ("GOOGLE_API_KEY", "GEMINI_API_KEY"):
@@ -229,7 +238,7 @@ def test_gemini_key_is_checked_encrypted_and_never_shown(web, monkeypatch):
     assert web.put("/api/gemini-key", json={"key": key}).status_code == 422 and not file.exists()
     monkeypatch.setattr(app.picker, "check_gemini", lambda key, model: "")
     assert web.put("/api/gemini-key", json={"key": f" {key} "}).json() == {"warning": ""}
-    assert cfg.gemini_key() == key and key.encode() not in file.read_bytes()
+    assert cfg.gemini_key() == key and (key.encode() not in file.read_bytes()) is cfg.WINDOWS      # encrypted only on Windows
     page = web.get("/api/settings")
     assert page.json()["gemini_key"] == "saved" and key not in page.text and web.get("/api/state").json()["gemini"]
     file.write_bytes(b"from another PC")
@@ -316,6 +325,18 @@ def test_when_the_app_keeps_running(tmp_path, window, seconds_open, status, expe
     if window:
         (tmp_path / "lockfile").touch()
     assert desktop.keep_running(tmp_path, time.time() - seconds_open, [{"status": status}]) is expected
+
+
+@pytest.mark.parametrize("asked_ago, status, expected", [(60, None, True), (400, None, False), (400, "running", True)])
+def test_when_the_linux_app_keeps_running(asked_ago, status, expected):
+    import desktop
+    assert (desktop.page_open(time.monotonic() - asked_ago) or desktop.busy([{"status": status}])) is expected
+
+
+def test_an_open_page_keeps_the_linux_app_running(web):
+    web.app.state.seen = 0
+    web.get("/api/state")
+    assert time.monotonic() - web.app.state.seen < 5
 
 
 def test_a_second_copy_does_not_get_the_port():

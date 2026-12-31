@@ -33,7 +33,7 @@ async function api(path, method = "GET", body) {
     r = await fetch("/api" + path, { method, headers: body && { "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
   } catch { throw new Error("LiveCrumbs isn't answering. Is it still running?"); }
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Something went wrong. " + (state.own_window ? "Details are in %LOCALAPPDATA%\\LiveCrumbs\\log.txt." : "Look in the app's black window."));
+  if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Something went wrong. " + (state.own_window ? `Details are in ${state.log}` : "Look in the window LiveCrumbs was started from."));
   return data;
 }
 const clearErrors = () => document.querySelectorAll(".toast.bad").forEach(t => t.remove());
@@ -173,10 +173,10 @@ async function studio(id) {
       finally { box.close(); }
     }) }, "Delete");
     const box = h("dialog", { "aria-labelledby": "ask", onclose: () => box.remove() }, h("h1", { id: "ask" }, "Delete this stream?"),
-      h("p", {}, "Its clips and downloads are removed from this PC. You can't undo this."), h("div", {}, no, yes));
+      h("p", {}, "Its clips and downloads are removed from this computer. You can't undo this."), h("div", {}, no, yes));
     document.body.append(box); box.showModal();
   }
-  const line = progressLine(), what = h("strong"), detail = h("p"), stay = h("p", {}, state.own_window ? "You can close this window. The work carries on; open LiveCrumbs again to check on it." : "You can close this tab. Keep the app's black window open.");
+  const line = progressLine(), what = h("strong"), detail = h("p"), stay = h("p", {}, state.own_window ? "You can close this window. The work carries on; open LiveCrumbs again to check on it." : "You can close this tab. Keep the window LiveCrumbs was started from open.");
   now.append(what, line, detail, stay);
   function drawNow() {
     now.hidden = job.status === "done"; now.dataset.status = job.status;
@@ -284,7 +284,7 @@ async function studio(id) {
 
 // ---------- settings: saved as soon as they change ----------
 async function settings() {
-  const { values: v, gemini_key } = await api("/settings");
+  const { values: v, gemini_key, key_encrypted } = await api("/settings");
   const row = (id, label, control, hint) => h("div", { className: "row" }, h("label", { htmlFor: id }, label, hint ? h("small", {}, hint) : ""), control);
   const number = (k, label, hint, step = 1) => row(k, label, h("input", { id: k, type: "number", step, value: v[k] }), hint);
   const text = (k, label, hint) => row(k, label, h("input", { id: k, type: "text", value: v[k], spellcheck: false }), hint);
@@ -299,7 +299,7 @@ async function settings() {
     finally { key.disabled = false; said.textContent = ""; }
   });
   const keyRow = row("gemini_key", "Gemini key", h("div", { className: "key" }, key, gemini_key === "saved" && h("button", { type: "button", onclick: () => saveKey("") }, "Remove")),
-    gemini_key === "saved" ? "Saved on this PC, encrypted" : gemini_key ? "Using GOOGLE_API_KEY from Windows" : h("span", {}, "Sends transcripts to Google. ", h("a", { href: "https://aistudio.google.com/apikey", target: "_blank", rel: "noopener" }, "Get a key")));
+    gemini_key === "saved" ? "Saved on this computer, " + (key_encrypted ? "encrypted" : "readable only from your account") : gemini_key ? "Using GOOGLE_API_KEY from your system" : h("span", {}, "Sends transcripts to Google. ", h("a", { href: "https://aistudio.google.com/apikey", target: "_blank", rel: "noopener" }, "Get a key")));
   let folder = v.storage_dir;
   const form = h("form", { className: "settings", onsubmit: e => e.preventDefault(), onchange: () => attempt(async () => {
     said.textContent = "";
@@ -310,11 +310,11 @@ async function settings() {
   }) }, h("div", { className: "head" }, h("h1", {}, "Settings"), said),
     h("section", {}, number("clip_count", "Clips per stream"), number("clip_min_s", "Shortest clip", "Seconds"), number("clip_max_s", "Longest clip", "Seconds"), pick("layout", "Video in the tall frame", LAYOUTS)),
     h("section", {}, number("caption_size", "Caption size"), number("caption_max_chars", "Letters per caption line"), toggle("show_title", "Show a title on the clip")),
-    h("section", {}, pick("llm", "Moments chosen by", [["auto", "Gemini if there is a key"], ["gemini", "Always Gemini"], ["offline", "This PC only"]]), keyRow,
+    h("section", {}, pick("llm", "Moments chosen by", [["auto", "Gemini if there is a key"], ["gemini", "Always Gemini"], ["offline", "This computer only"]]), keyRow,
       text("storage_dir", "Folder", "Used after a restart"), toggle("delete_audio_after", "Delete a stream's audio when done")),
     h("details", {}, h("summary", {}, "Technical"), h("section", {}, pick("video_max_height", "Download quality", [[480, "480p"], [720, "720p"], [1080, "1080p"]]), number("cpu_threads", "CPU threads"),
       number("section_pad_s", "Spare video around a clip", "Seconds", .5), number("chat_reaction_lag_s", "Chat reacts after", "Seconds", .5), text("gemini_model", "Gemini model"),
-      text("asr_model_override", "Speech model", "Blank picks one per language"), toggle("allow_local_files", "Accept video files from this PC", "For testing"))),
+      text("asr_model_override", "Speech model", "Blank picks one per language"), toggle("allow_local_files", "Accept video files from this computer", "For testing"))),
     h("p", { className: "quiet-text" }, "© 2026 Akshay Jose George. Free software under the GPL v3, without warranty. ", h("a", { href: "https://github.com/akshayjg/LiveCrumbs", target: "_blank", rel: "noopener" }, "Code and licence")));
   $main.replaceChildren(form);
   return { update() {} };

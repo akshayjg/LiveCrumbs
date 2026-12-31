@@ -281,7 +281,7 @@ def test_gemini_errors_are_plain(code, says, monkeypatch, tmp_path):
     with pytest.raises(RuntimeError) as e:
         picker._gemini("prompt", "m", tmp_path)
     said = str(e.value)
-    assert says in said and "This PC only" in said and "quota metric" not in said and "{" not in said
+    assert says in said and "This computer only" in said and "quota metric" not in said and "{" not in said
 
 
 def test_damaged_gemini_cache_is_asked_again(monkeypatch, tmp_path):
@@ -741,6 +741,29 @@ def test_new_storage_folder_waits_for_restart(tmp_path, monkeypatch):
     store.add("u", "ml")
     jobs.Worker(store).process(store.claim_next())
     assert seen == {"storage_dir": str(tmp_path), "clip_count": 3}
+
+
+@pytest.mark.parametrize("platform, folder", [("win32", "local/LiveCrumbs"), ("darwin", "home/Library/Application Support/LiveCrumbs"),
+                                              ("linux", "home/.local/share/LiveCrumbs")])
+def test_the_app_keeps_its_files_where_each_system_wants_them(tmp_path, monkeypatch, platform, folder):
+    from cf import settings
+    monkeypatch.setattr(settings, "WINDOWS", platform == "win32")
+    monkeypatch.setattr(sys, "platform", platform)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    monkeypatch.delenv("XDG_DATA_HOME", raising=False)
+    monkeypatch.setattr(settings.Path, "home", lambda: tmp_path / "home")
+    assert settings.app_folder() == tmp_path / folder
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Mac and Linux only")
+def test_the_program_that_keeps_the_computer_awake_ends_with_the_job(monkeypatch):
+    from cf import jobs
+    real, started = subprocess.Popen, []
+    monkeypatch.setattr(jobs.subprocess, "Popen", lambda cmd, **kw: started.append((cmd, real(["sleep", "60"], **kw))) or started[-1][1])
+    jobs.keep_awake(True)
+    assert started[0][0][0] in ("caffeinate", "systemd-inhibit") and started[0][1].poll() is None
+    jobs.keep_awake(False)
+    assert started[0][1].poll() is not None
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows only")

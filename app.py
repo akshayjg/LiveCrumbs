@@ -1,10 +1,10 @@
 """LiveCrumbs - finished YouTube live streams -> captioned vertical clips (Indian languages).
 Run:  .venv\\Scripts\\python app.py      (opens on http://127.0.0.1:7860, this computer only)
 This file is the web server; the page itself is in assets/web. desktop.py shows the same thing in its own window."""
-import msvcrt
 import socket
 import sys
 import threading
+import time
 import traceback
 import webbrowser
 from functools import lru_cache
@@ -16,6 +16,11 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from cf import captions, edit, jobs, langs, picker, pipeline, settings as cfg, updates
+
+if cfg.WINDOWS:
+    import msvcrt
+else:
+    import fcntl
 
 PORT = 7860
 LAYOUTS = ("blur", "crop")
@@ -124,6 +129,7 @@ def create(store, worker, port=PORT, open_window=None, notice=""):
     """open_window: set by desktop.py, which shows the page in its own window. notice: a problem to show on the first screen."""
     app = FastAPI(title="LiveCrumbs", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.update = ""                       # serve() fills in the number of a newer version
+    app.state.seen = time.monotonic()           # when an open page last asked for news; desktop.py stops without one
     own_hosts = (f"127.0.0.1:{port}", f"localhost:{port}")
     saving = threading.Lock()
 
@@ -154,8 +160,9 @@ def create(store, worker, port=PORT, open_window=None, notice=""):
 
     @app.get("/api/state")
     def state():
+        app.state.seen = time.monotonic()
         s = cfg.load()
-        return {"own_window": bool(open_window), "notice": notice, "jobs": [job_summary(j) for j in store.list()], "gemini": picker_is_gemini(),
+        return {"own_window": bool(open_window), "log": str(cfg.HOME / "log.txt") if open_window else "", "notice": notice, "jobs": [job_summary(j) for j in store.list()], "gemini": picker_is_gemini(),
                 "update": {"version": app.state.update, "url": updates.PAGE} if app.state.update else None,
                 "langs": [{"code": c, "name": n} for n, c in langs.choices()],
                 "defaults": {"count": s["clip_count"], "layout": s["layout"]}}
@@ -233,7 +240,7 @@ def create(store, worker, port=PORT, open_window=None, notice=""):
 
     @app.get("/api/settings")
     def get_settings():
-        return {"values": cfg.load(), "gemini_key": "saved" if cfg.saved_gemini_key() else "windows" if cfg.gemini_key() else ""}   # never the key itself
+        return {"values": cfg.load(), "key_encrypted": cfg.WINDOWS, "gemini_key": "saved" if cfg.saved_gemini_key() else "windows" if cfg.gemini_key() else ""}   # never the key itself
 
     @app.put("/api/settings")
     def put_settings(b: dict = Body()):
@@ -265,8 +272,10 @@ def create(store, worker, port=PORT, open_window=None, notice=""):
 def listen(port):
     """-> the listening socket, or None when a copy already has the port."""
     sock = socket.socket()
-    if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):  # Windows would otherwise let two copies share the port
+    if cfg.WINDOWS:                             # would otherwise let two copies share the port
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+    else:                                       # would otherwise keep the port busy for a minute after LiveCrumbs is closed
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     try:
         sock.bind(("127.0.0.1", port))
     except OSError:
@@ -278,10 +287,13 @@ def listen(port):
 
 def claim(folder):
     """One copy per storage folder: a second one (app and web app) would restart the job the first is working on.
-    -> the locked file; keep it open. Windows frees it when the program ends, even after a crash."""
+    -> the locked file; keep it open. The system frees it when the program ends, even after a crash."""
     f = open(folder / LOCK, "w")
     try:
-        msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        if cfg.WINDOWS:
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         f.close()
         raise RuntimeError(f"This folder is in use by another LiveCrumbs: {folder}\nClose that one first.")

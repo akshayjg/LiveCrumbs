@@ -1,4 +1,4 @@
-"""App settings: settings.json next to app.py. The Gemini key is kept apart, encrypted for this Windows account."""
+"""App settings: settings.json next to app.py. The Gemini key is kept apart, for this account only."""
 import ctypes
 import json
 import os
@@ -8,8 +8,21 @@ from ctypes import wintypes
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-# the packed app (desktop.py) is replaced on every update, so its settings and clips live elsewhere
-HOME = Path(os.environ["LOCALAPPDATA"]) / "LiveCrumbs" if getattr(sys, "frozen", False) else ROOT
+WINDOWS = sys.platform == "win32"
+
+
+def app_folder():
+    """The packed app (desktop.py) is replaced on every update, so its settings and clips live where each system keeps them."""
+    if WINDOWS:
+        base = os.environ["LOCALAPPDATA"]
+    elif sys.platform == "darwin":
+        base = Path.home() / "Library" / "Application Support"
+    else:
+        base = os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share"
+    return Path(base) / "LiveCrumbs"
+
+
+HOME = app_folder() if getattr(sys, "frozen", False) else ROOT
 SETTINGS_FILE = HOME / "settings.json"
 FONTS_DIR = ROOT / "assets" / "fonts"
 LANG_FILE = ROOT / "config" / "languages.yaml"
@@ -99,17 +112,21 @@ def _key_file():
 
 def saved_gemini_key():
     try:
-        return _dpapi("CryptUnprotectData", _key_file().read_bytes()).decode()
+        data = _key_file().read_bytes()
+        return (_dpapi("CryptUnprotectData", data) if WINDOWS else data).decode()
     except OSError:                             # no key, or a file copied from another PC or account
         return ""
 
 
 def save_gemini_key(key):
     """An empty key removes the saved one."""
-    if key:
+    if key and WINDOWS:
         _key_file().write_bytes(_dpapi("CryptProtectData", key.encode()))
-    else:
-        _key_file().unlink(missing_ok=True)
+        return
+    _key_file().unlink(missing_ok=True)
+    if key:     # shortcut: not encrypted on Mac and Linux, only closed to other accounts; use the system's keychain if that isn't enough
+        with open(_key_file(), "wb", opener=lambda path, flags: os.open(path, flags, 0o600)) as f:
+            f.write(key.encode())
 
 
 def gemini_key():

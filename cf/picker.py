@@ -91,7 +91,7 @@ def _gemini(prompt, model, cache_dir, usable=bool):
             why = ("Gemini's free limit is reached. Try again later" if e.code == 429
                    else f"Gemini has a problem just now (error {e.code}). Try again later" if e.code >= 500
                    else f"Gemini refused (error {e.code}). Check the Gemini key and model in Settings")
-            raise RuntimeError(why + ", or choose This PC only in Settings. The transcript is kept.") from e
+            raise RuntimeError(why + ", or choose This computer only in Settings. The transcript is kept.") from e
         except ValueError as e:
             if attempt < 3:
                 continue

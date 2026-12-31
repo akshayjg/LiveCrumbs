@@ -1,0 +1,119 @@
+# Tests LiveCrumbs on Windows, Mac and Linux, packs the app for each and tries the packed app.
+# A tag like v1.1.0 also makes a draft release with the three downloads; it is public only after you publish it.
+name: Build
+on:
+  push:
+    branches: [main, mac-linux]
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-2025, file: LiveCrumbs-Windows.zip}
+          - {os: macos-15, file: LiveCrumbs-Mac.dmg}
+          - {os: ubuntu-22.04, file: LiveCrumbs-Linux.AppImage}     # an old Ubuntu, so the app also runs on older systems
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Get ffmpeg
+        run: |
+          mkdir -p "$RUNNER_TEMP/tools" && cd "$RUNNER_TEMP/tools"
+          get() { curl -fsSL --retry 3 -A "Mozilla/5.0" -o "$2" "$1"; echo "$3  $2" | (sha256sum -c - 2>/dev/null || shasum -a 256 -c -); }
+          case "$RUNNER_OS" in
+            Windows)
+              get https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-full_build.zip f.zip f9a83be8f97b8989a223a15e4af234accd0842bacf7c126af5a3aae759785e48
+              unzip -q f.zip && cygpath -w "$PWD/ffmpeg-9.1-full_build/bin" >> "$GITHUB_PATH" ;;
+            macOS)
+              U=https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1
+              get $U/ffmpeg.zip f.zip 1f66e9a690a7f1c9e60b012379f8869c11818d1797f45b21dbb2f2564ba61ae1
+              get $U/ffprobe.zip p.zip 6ef2df5f575042923a28537ab37adf936f28bf3e7b85de23a1447ed447ec1dbd
+              unzip -q f.zip && unzip -q p.zip && pwd >> "$GITHUB_PATH" ;;
+            Linux)
+              U=https://ffmpeg.martin-riedl.de/download/linux/amd64/1795205506_9.1
+              get $U/ffmpeg.zip f.zip 707d4fa675932cc310e39e1506ac9224049786119689e345fed1c453a8a0896e
+              get $U/ffprobe.zip p.zip 5e4c53c9c86d6371027efa83d62c2cea00e02ded0234d8cc952d06c9259e4b33
+              get https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage appimagetool ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+              unzip -q f.zip && unzip -q p.zip && chmod +x appimagetool && pwd >> "$GITHUB_PATH" ;;
+          esac
+      - name: Set up
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then cmd //d //c "$(cygpath -w "$PWD/setup.bat")"; ln -s Scripts .venv/bin 2>/dev/null || true; else ./setup.sh; fi
+          P=$(ls .venv/bin/python .venv/Scripts/python.exe 2>/dev/null | head -1); echo "PY=$P" >> "$GITHUB_ENV"
+          "$P" -m pip install -q -r requirements-dev.txt
+      - name: Test
+        run: |
+          "$PY" -m pytest tests/test_app.py -q > a.txt 2>&1 & A=$!
+          "$PY" -m pytest tests/test_units.py -q > u.txt 2>&1 & U=$!
+          "$PY" -m pytest tests/test_render_pipeline.py -q > r.txt 2>&1 & R=$!
+          bad=0; for p in $A $U $R; do wait $p || bad=1; done
+          tail -n 60 a.txt u.txt r.txt; exit $bad
+      - name: Pack the app
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: 1
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            cmd //d //c "$(cygpath -w "$PWD/build.bat")"
+            "$PY" -c "import shutil; shutil.make_archive('dist/LiveCrumbs-Windows', 'zip', 'dist', 'LiveCrumbs')"
+          else ./build.sh; fi
+          ls -l dist
+      - name: Try the packed app
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: 1
+        run: |
+          T="$RUNNER_TEMP/try"; mkdir "$T"
+          case "$RUNNER_OS" in
+            Windows) unzip -q dist/LiveCrumbs-Windows.zip -d "$T"; APP="$T/LiveCrumbs/LiveCrumbs.exe" ;;
+            macOS) hdiutil attach -quiet -mountpoint "$T/dmg" dist/LiveCrumbs-Mac.dmg; ditto "$T/dmg/LiveCrumbs.app" "$T/LiveCrumbs.app"
+              codesign --verify --deep --strict "$T/LiveCrumbs.app"; APP="$T/LiveCrumbs.app/Contents/MacOS/LiveCrumbs" ;;
+            Linux) APP=dist/LiveCrumbs-Linux.AppImage ;;
+          esac
+          "$PY" tests/packed_app.py "$APP" try-result
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.file }}
+          path: dist/${{ matrix.file }}
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: try-${{ matrix.os }}
+          path: |
+            try-result/clip.mp4
+            try-result/screen.png
+          retention-days: 7
+          if-no-files-found: ignore
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: LiveCrumbs-*
+          path: files
+          merge-multiple: true
+      - name: Make a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          grep -q "^VERSION = \"${TAG#v}\"" cf/updates.py || { echo "VERSION in cf/updates.py isn't ${TAG#v}"; exit 1; }
+          cd files && { echo "SHA-256:"; echo '```'; sha256sum LiveCrumbs-*; echo '```'; } > ../notes.md
+          gh release create "$TAG" LiveCrumbs-* --draft --title "LiveCrumbs ${TAG#v}" --notes-file ../notes.md --verify-tag
