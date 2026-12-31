@@ -42,7 +42,7 @@ The app has no paid signing certificate, so Windows and Mac warn you the first t
 
 **Linux**
 1. Right-click the file, choose **Properties** and allow it to run as a program. Or in a terminal: `chmod +x LiveCrumbs-Linux.AppImage`
-2. Open it. LiveCrumbs opens in your browser. It stops by itself about five minutes after you close its tab, once no stream is being worked on.
+2. Open it. LiveCrumbs opens in your browser. It stops by itself about half an hour after you close its tab, once no stream is being worked on.
 
 **Update:** the app tells you when a newer version is out. Close LiveCrumbs, download the new file and replace the old folder or app. If YouTube links suddenly stop working, close LiveCrumbs and start it again: with the first link it gets the newest version of [yt-dlp](https://github.com/yt-dlp/yt-dlp), the program that downloads from YouTube. If that doesn't help, look for a new version of LiveCrumbs.
 

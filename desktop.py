@@ -50,8 +50,8 @@ def keep_running(profile, opened, jobs):
 
 def wait_for_browser(page, jobs):
     """Linux: a browser doesn't tell us when its tab is closed, but an open page asks for news at least once a minute.
-    Stop five minutes after the last request, or after the last job: its page may be asleep in the background."""
-    while time.monotonic() - page.seen < 300:
+    Stop half an hour after the last request, or after the last job: the browser may have put the page to sleep."""
+    while time.monotonic() - page.seen < 1800:
         if busy(jobs()):
             page.seen = time.monotonic()
         time.sleep(1)

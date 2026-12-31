@@ -339,15 +339,16 @@ async function refresh() {
   state = await api("/state");
   await view?.update();
 }
+let timer;
 async function loop() {
-  if (!document.hidden) {
-    try { await refresh(); if (lost) { lost = false; toast("The app is back."); } }
-    catch (e) { if (!lost) { lost = true; toast(e.message, true); } }
-  }
-  setTimeout(loop, state.jobs.some(active) ? 1500 : 5000);
+  clearTimeout(timer);
+  try { await refresh(); if (lost) { lost = false; toast("The app is back."); } }
+  catch (e) { if (!lost) { lost = true; toast(e.message, true); } }
+  clearTimeout(timer);
+  timer = setTimeout(loop, document.hidden ? 60000 : state.jobs.some(active) ? 1500 : 5000);   // hidden: only a sign of life, or the Linux app stops
 }
 addEventListener("hashchange", route);
-addEventListener("visibilitychange", () => { if (!document.hidden) refresh().catch(() => {}); });
+addEventListener("visibilitychange", () => { if (!document.hidden) loop(); });
 addEventListener("beforeunload", e => { if (drafts.size) e.preventDefault(); });
 await refresh().catch(e => toast(e.message, true));
 await route();

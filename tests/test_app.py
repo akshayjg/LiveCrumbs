@@ -327,8 +327,8 @@ def test_when_the_app_keeps_running(tmp_path, window, seconds_open, status, expe
     assert desktop.keep_running(tmp_path, time.time() - seconds_open, [{"status": status}]) is expected
 
 
-@pytest.mark.parametrize("job_ends_after, stops_after", [(0, 300), (1000, 1300)])
-def test_linux_app_stops_five_minutes_after_the_last_sign_of_life(job_ends_after, stops_after, monkeypatch):
+@pytest.mark.parametrize("job_ends_after, stops_after", [(0, 1800), (5000, 6800)])
+def test_linux_app_stops_half_an_hour_after_the_last_sign_of_life(job_ends_after, stops_after, monkeypatch):
     import desktop
     from types import SimpleNamespace
     now = [0]
